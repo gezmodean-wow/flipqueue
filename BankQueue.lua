@@ -511,6 +511,49 @@ local function ShiftMove(srcBag, srcSlot)
     return ok
 end
 
+
+-- First empty slot in the player's bags that no op in this batch has
+-- claimed yet. Used as the landing slot for a split pull (FQ-116).
+local function FindFreeInventorySlot(allocatedSlots)
+    for _, bag in ipairs(ns.INVENTORY_BAGS) do
+        local ok, numSlots = pcall(C_Container.GetContainerNumSlots, bag)
+        if ok and numSlots then
+            for slot = 1, numSlots do
+                if not (allocatedSlots and allocatedSlots[bag] and allocatedSlots[bag][slot]) then
+                    local ok2, info = pcall(C_Container.GetContainerItemInfo, bag, slot)
+                    if ok2 and not info then return bag, slot end
+                end
+            end
+        end
+    end
+    return nil
+end
+
+-- Partial pull (FQ-116): split `amount` off the stack at src onto the
+-- cursor and drop it into an empty bag slot. UseContainerItem always moves
+-- the whole stack, so a task for 5 out of a bank stack of 20 needs this
+-- path. Same lockdown guard and cursor hygiene as CursorMove; the
+-- destination is re-checked for emptiness right before placing so a slot
+-- filled since the scan never receives a swap.
+local function SplitMove(srcBag, srcSlot, amount, dstBag, dstSlot)
+    if IsLockdownActive and IsLockdownActive() then return false end
+    pcall(ClearCursor)
+    pcall(C_Container.SplitContainerItem, srcBag, srcSlot, amount)
+    if CursorHasItem() then
+        local dok, dinfo = pcall(C_Container.GetContainerItemInfo, dstBag, dstSlot)
+        if dok and dinfo then
+            pcall(ClearCursor)
+            return false
+        end
+        pcall(C_Container.PickupContainerItem, dstBag, dstSlot)
+        if not CursorHasItem() then
+            return true
+        end
+        pcall(ClearCursor)
+    end
+    return false
+end
+
 -- Is a bank frame currently open? Required precondition for ShiftMove —
 -- without an open bank, UseContainerItem would consume/use the item.
 local function IsBankOpen()
@@ -962,7 +1005,30 @@ ProcessNextBatch = function()
             EnsureBankType(op.srcBag)
             op._expectedItemID = op._expectedItemID or info.itemID
             op._itemID = info.itemID
-            op._stackBefore = info.stackCount or 1
+            local stack = info.stackCount or 1
+            local want = op._split and op.quantity or nil
+            if want and want > 0 and want < stack then
+                -- Partial pull (FQ-116): verify expects `want` units to land.
+                local dstBag, dstSlot = FindFreeInventorySlot(allocatedSlots)
+                if not dstBag then
+                    table.insert(stats.deferred, op.name or "?")
+                    return false
+                end
+                ClaimSlot(allocatedSlots, dstBag, dstSlot)
+                op._stackBefore = want
+                if not SplitMove(op.srcBag, op.srcSlot, want, dstBag, dstSlot) then
+                    UnclaimSlot(allocatedSlots, dstBag, dstSlot)
+                end
+                table.insert(issuedOps, op)
+                if trace then
+                    ns:PrintDebug(string.format(
+                        "[pull-trace] SPLIT %s @ bag=%s slot=%s take=%s of %s -> bag=%s slot=%s",
+                        tostring(op.name), tostring(op.srcBag), tostring(op.srcSlot),
+                        tostring(want), tostring(stack), tostring(dstBag), tostring(dstSlot)))
+                end
+                return true
+            end
+            op._stackBefore = stack
             ShiftMove(op.srcBag, op.srcSlot)
             table.insert(issuedOps, op)
             if trace then
@@ -1523,10 +1589,47 @@ function BankQueue:ProcessSync(ops, label, callback)
                     end
                     return false
                 end
+                op._itemID = info.itemID
+                local stack = info.stackCount or 1
+                local want = op._split and op.quantity or nil
+                if want and want > 0 and want < stack then
+                    -- Partial pull (FQ-116): split `want` off the bank stack
+                    -- into an empty bag slot. Verify-by-delta then expects
+                    -- `want` units, not the stack. No empty slot is a final
+                    -- failure for this op (the popup can retry it).
+                    local dstBag, dstSlot = FindFreeInventorySlot(allocatedSlots)
+                    if not dstBag then
+                        nonRetryableErrors = nonRetryableErrors + 1
+                        table.insert(failedNames, op.name or "?")
+                        table.insert(failedOps, op)
+                        if trace then
+                            ns:PrintDebug(string.format(
+                                "[pull-trace] SPLIT-NO-SLOT %s @ bag=%s slot=%s take=%s of %s",
+                                tostring(op.name), tostring(op.srcBag), tostring(op.srcSlot),
+                                tostring(want), tostring(stack)))
+                        end
+                        return false
+                    end
+                    ClaimSlot(allocatedSlots, dstBag, dstSlot)
+                    op._stackBefore = want
+                    local issued = SplitMove(op.srcBag, op.srcSlot, want, dstBag, dstSlot)
+                    if not issued then UnclaimSlot(allocatedSlots, dstBag, dstSlot) end
+                    -- Issued or not, verify decides: a missing delta re-queues
+                    -- the op for the next attempt like any other pull.
+                    table.insert(issuedOps, op)
+                    if issued then MarkOptimisticReported(op) end
+                    if trace then
+                        ns:PrintDebug(string.format(
+                            "[pull-trace] SPLIT %s @ bag=%s slot=%s take=%s of %s -> bag=%s slot=%s issued=%s attempt=%s",
+                            tostring(op.name), tostring(op.srcBag), tostring(op.srcSlot),
+                            tostring(want), tostring(stack), tostring(dstBag), tostring(dstSlot),
+                            tostring(issued), tostring(attemptNum)))
+                    end
+                    return issued
+                end
                 -- Pulls use shift-click: bank → inventory direction is
                 -- unambiguous, so UseContainerItem routes correctly.
-                op._itemID = info.itemID
-                op._stackBefore = info.stackCount or 1
+                op._stackBefore = stack
                 ShiftMove(op.srcBag, op.srcSlot)
                 table.insert(issuedOps, op)
                 MarkOptimisticReported(op)
