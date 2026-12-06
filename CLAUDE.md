@@ -26,7 +26,7 @@ This addon is part of the **Cogworks** WoW addon suite alongside Tempo, Maxcraft
 
 **Live-user constraints:** This cog is published on CurseForge and Wago. The SavedVariables name `FlipQueueDB`, the slash commands `/fq` and `/flipqueue`, and the addon folder name `flipqueue` are all immutable without a migration plan — renaming any of them would break every existing install. The item key format `itemID;bonusIDs;modifiers` is also user-data-shaped and matched against external imports (FlippingPal, TSM, Auctionator).
 
-**Upcoming change (Phase 6a):** The Cogworks integration plan makes Syndicator a hard dependency for FlipQueue, collapses ~600 LOC of `Scanner.lua` onto Syndicator's API, adds a small `ItemLookup.lua` lazy lookup cache, keeps `Sync.lua` (BNet multi-account) but rewires its source of truth, and preserves `TrackerMail.lua` / `TrackerAuctions.lua` / `SalesIndex.lua` untouched. See `SYNDICATOR_INTEGRATION.md` for the preservation list and implementation patterns. Don't start that work without coordinating with the user.
+**Phase 6a shipped (v0.11.0):** Syndicator is a hard dependency; `Scanner.lua` projects Syndicator's per-slot cache into FlipQueue's aggregate shape, `ItemLookup.lua` is the lazy lookup cache, and `Sync.lua` (BNet multi-account) uses the watermark protocol (FQ-256). `TrackerMail.lua` / `TrackerAuctions.lua` / `SalesIndex.lua` were preserved. The sales ledger (`ns.db.log` + SalesIndex) stays in FlipQueue permanently: Tally is a projection layer that reads it through a read-only adapter (#203).
 
 ## Standards acknowledgments
 
@@ -68,21 +68,9 @@ When the user mentions a bug, regression, feature idea, or improvement during no
 
 Commit messages referencing a tracked issue should use `<type>(<ID>): <subject>` — e.g. `fix(FQ-004): sniper delay cancels on target change`.
 
-### Player-facing standards (canonical source)
+### Player-facing standards
 
-Conventions for `## Player summary` (issue body), `## Player update` (issue comments), and player-facing release copy live in the SCRIBE repo. This file is the single source of truth — do not restate the rules here.
-
-**Required:** `WebFetch` the canonical doc before any of the following:
-
-- Closing a player-visible issue
-- Writing a GitHub comment that wants a player response
-- Tagging a release or writing a `CHANGELOG.md` entry
-
-URL: https://raw.githubusercontent.com/gezmodean-wow/scribe/main/docs/PLAYER_FACING_CONVENTIONS.md
-
-The doc has a `## Changelog` section at the top. Compare its most recent entry code to the line below. If newer entries exist, prefix your first response with `Standards updated:` plus a one-line summary of each new entry, then update the code below in this file.
-
-**Last acknowledged:** 2026-04-30f
+`## Player summary` (issue body), `## Player update` (issue comments) and player-facing release copy follow the comms conventions runbook in the standards-acknowledgments table above. Check it before closing a player-visible issue, writing a comment that wants a player response, or tagging a release.
 
 ## Release artifacts: dual changelog + storefront
 
@@ -96,6 +84,28 @@ When tagging an alpha or beta: only `CHANGELOG.md` and `RELEASES.md` need touchi
 
 When tagging a public release (no `-alphaN` / `-betaN` suffix): also review the two per-platform descriptions — `docs/curseforge-description.md` and `docs/wago-description.md` (same body copy; they differ only in addon links and the feedback link) — refresh screenshots if UI changed materially, then paste each into its own project dashboard (CurseForge file → CurseForge, Wago file → Wago). The release commit updates `CHANGELOG.md` and finalizes the relevant section of `RELEASES.md`.
 
-## Cross-cog feature requests
+## Cross-cog work
 
-When you spot a gap in a sibling cog's library while working here — most often Cogworks (the shared core) needing a new helper, event, or primitive — offer to file a GitHub Issue on that cog's tracker via `gh issue create --repo gezmodean-wow/<target-cog>`. Mention FlipQueue as the source in the body so the maintainer can triage it as a cross-cog ask. Scribe will mirror it to the target cog's Discord forum where its players can follow along.
+This cog's session is **repo-scoped**. Don't survey sibling cogs from here.
+
+When work surfaces a need outside this cog:
+
+- **Cogworks library gap** → file a GitHub issue on `gezmodean-wow/cogworks` with labels `cross-repo-inbound` and `from-flipqueue`. Continue with whatever stub work is possible; cogworks's session picks up the ticket via its pre-flight.
+- **Cross-cog bug or behavior** → don't try to diagnose from here. Surface to the user; the diagnosis belongs in chronoforge.
+- **Inbound work** → the session-start pre-flight surfaces these via the `cross-repo-inbound` label.
+
+Per the access model, only chronoforge (coordinator) and cogworks (library) have default cross-repo read. Per-project explicit authorization is the exception.
+
+## Coordinator (chronoforge)
+
+Suite-wide coordination — runbook drafting, audits, multi-cog initiatives, cross-cog bug diagnosis — happens in `gezmodean-wow/chronoforge` (issue prefix `CF-N`). Cross-repo work routed *to* this repo from chronoforge or cogworks lands as a GitHub issue with the `cross-repo-inbound` label.
+
+**Session-start pre-flight:** after the standards-acknowledgments check, run:
+
+```bash
+gh issue list --label cross-repo-inbound --state open --repo gezmodean-wow/flipqueue
+```
+
+If non-empty, surface inbound tickets to the user before proceeding to their task. If empty, proceed silently.
+
+Don't read or modify chronoforge from here — it's the coordinator's repo, not part of this repo's scope. Scribe note: scribe doesn't bridge chronoforge issues to Discord (per `project_chronoforge_operations`); CF-N work is engineering-internal.
