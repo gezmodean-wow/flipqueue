@@ -1,5 +1,60 @@
 # Changelog
 
+## v0.13.4-alpha6
+
+Eight backlog items from the 2026-12-06 tracker pass, every one a player request or an in-game finding that had been waiting: a Post Next key binding (FQ-295), net worth in the mini header (FQ-166), depositor-side rows in the mini view (FQ-142), save-as-template plus an old-lists view (FQ-189, FQ-157), in-session retry of failed pulls (FQ-133), partial-stack pulls (FQ-116) and two of the FQ-225 hot paths. **Schema stays at 14.** Cogworks-1.0 stays at `v0.17.0`. One new addon file, `Bindings.xml`; two new spec files, `test/depositortasks_spec.lua` and `test/templates_archive_spec.lua` (31 spec files). Built from PRs #302, #303, #304, #305, #306, #307 and #308 (all squash-merged); master `c0cd055` passes all 31 spec files. **F8 not run**: the maintainer is handing this build to the alpha channel for the in-game check.
+
+### FQ-295 (#295): key bindings for Post Next and the main window
+
+A player bound the drawer's Post Next button to a key by editing the addon: as items post the list shrinks, the button and the per-row Post buttons drift upward, and repeated clicks land on Skip.
+
+- **`Bindings.xml`** (new, addon root): `FLIPQUEUE_POST_NEXT` and `FLIPQUEUE_TOGGLE` under Key Bindings > AddOns > FlipQueue. Labels come from `BINDING_HEADER_FLIPQUEUE` and `BINDING_NAME_*` globals in `UI/ContextDrawer.lua`.
+- **`UI/ContextDrawer.lua`**: the Post Next handler is factored into a file-scope `PostNextReady`, shared by the button and the new `UI:PostNextFromKeybind`. The keybind path requires `AuctionHouseFrame` shown; with ready scan results it posts one item through the same code the click runs (a key press is a hardware event, so `C_AuctionHouse.PostItem` is allowed); with nothing scanned it clicks Scan To-Do and tells the player to press again; otherwise it says nothing is ready. Globals `FlipQueue_PostNext` and `FlipQueue_ToggleWindow` are what the XML calls.
+- `README.md`: new Key Bindings section.
+
+### FQ-166 (#166): mini view header shows net worth from Tally
+
+- **`UI/MiniView.lua`**: a readout anchored left of the collapse button shows `NW <total>` from `TallyAPI` (major 1) `GetNetWorthSnapshotAt(time())`, which returns Tally's latest stored snapshot record: a table read per refresh, never a pricing pass. Hover lists total, gold across characters and warband, saleable item value, the `(warband)` share from `byRealm`, and the snapshot time. Hidden when Tally is absent, has no snapshot yet, the total is zero, or the setting is off. Formatting via `ns.cw:FormatGoldShort`.
+- **`UI/SettingsFrame.lua`**: "Show net worth from Tally in the header" under Mini View. **`DB.lua`**: `miniShowNetWorth` defaults to true.
+
+### FQ-142 (#142): mini view lists the deposits this character owes other characters
+
+Zong's bank popup planned a deposit his to-do view never showed: the task was assigned to another character and he was only its depositor, and every per-character view filters by assignee.
+
+- **`TodoList.lua`**: `GetDepositorTasks(charKey)` returns `{ taskIndex, item }` for pending tasks with `depositFrom == charKey`, `assignedChar ~= charKey` and `source ~= "warbank"`: the same predicate as path 1 of `Tracker:BuildDepositOps`, so what the mini view lists is what the popup will plan.
+- **`UI/MiniView.lua`**: those tasks render as `[DEPOSIT] <item> [for <Name>]` rows, counted under "to deposit" in the header, ready icon when the item is in bags and waiting icon while it is still in the bank. Hover actions work as on any task row.
+- `test/depositortasks_spec.lua` (new, 10): owed in bags and in bank listed; already in warbank, other depositor, own sell task, completed and plain tasks excluded; the assignee view unchanged.
+
+### FQ-189 and FQ-157 (#189, #157): save lists as templates; old lists get a view, restore and delete
+
+The Regenerate track has read `db.todoLists.templates` since #187 and the archive since #198, but nothing could write a template and the archive had no view.
+
+- **`TodoList.lua`**: `SaveTemplate(name, list)` (snapshot with `status`, `failReason`, `completedAt`, `attempts` stripped, the shape `RegenerateList` produces; overwrites a same-named template), `DeleteTemplate`, `RenameTemplate` (unique names), `GetTemplateNames` (sorted), `QueueTemplate` (copy to `upcoming` with saved prices); `GetArchivedLists`, `RestoreArchivedList` (copy to `upcoming`, archive entry kept), `DeleteArchivedList`.
+- **`UI/GeneratorPage.lua`**: a `T` button on the active list header and on every queued list header opens the inline rename box prefilled with the list name; Enter saves the template and expands the new collapsible **Templates (N)** section, which lists each template with task count and saved age and `Q` (queue a copy), `R` (rename), `x` (delete). A collapsible **Old lists (N)** section lists the archive newest first with reason and age and `Q` (restore a copy to the queue), `x` (delete), plus a hint that fresh prices come from the Regenerate track. The list headers' label inset widens by one button (`-94` active, `-130` queued) and the queue reorder buttons re-anchor to the new button.
+- `test/templates_archive_spec.lua` (new, 44): snapshot stripping and copy semantics, name trimming and uniqueness, rename and delete, queueing a template, archive order, restore keeps the entry, delete, `GetRegenSources` still sees both.
+
+### FQ-133 (#133): bank popup offers Retry failures for failed pulls in the same session
+
+A player watched 85 of 86 pulls land and looked for a retry button; the popup only had the chat hint and FQ-132's reopen flow.
+
+- **`BankQueue.lua`**: `ProcessSync` keeps the failed op objects in `failedOps` parallel to `failedNames` (all five failure sites) and passes both to the completion callback.
+- **`Tracker.lua`**: the pull phase forwards `failedOps` to `UI:BankOpProgress`, which appends them to `execState._failedOps`.
+- **`UI/BankPopup.lua`**: `ShowCompletionSummary` counts retryable (`op.op == "pull"`) failed ops; when there are any and `BankFrame` is shown the footer's button becomes **Retry failures (N)** and the hint reads "use Retry below, or reopen the bank". `RetryFailedOps` clears the failed lists, drops `execState.failed` by the retried count, re-renders the rows as "Retrying N failed pull(s)", rewires `onProgress`/`onWait`/`onWaitEnd`, and runs `ProcessSync` on exactly those ops from the click's hardware event; its callback feeds `BankOpProgress`, refreshes or clears `ns.db._lastBankFailures[charKey]`, rescans and calls `BankPopupComplete`. Deposit failures are not retried (out of scope per the ticket).
+
+### FQ-116 (#116): pull only the quantity a task needs from a stackable bank stack
+
+- **`Tracker.lua`**: `BuildPullOps` plans `quantity = math.min(count, stack)` and sets `_split` when that is less than the stack; `needed` is credited by what is taken. `PlanPullWave` already consumes `quantity`, so the wave cap and the FQ-254 partial-stack credit see the smaller number.
+- **`BankQueue.lua`**: new `FindFreeInventorySlot(allocatedSlots)` and `SplitMove(srcBag, srcSlot, amount, dstBag, dstSlot)` (`SplitContainerItem` onto the cursor, destination re-checked for emptiness, `PickupContainerItem` to place; lockdown guard and cursor hygiene as `CursorMove`). Both engines' pull branches take the split path for a `_split` op with `quantity < stackCount`, set `_stackBefore = want` so verify-by-delta expects the split quantity, and claim the landing slot in the batch ledger. No empty bag slot: deferred in the batched engine, a listed (retryable) failure in the sync engine. Whole-stack pulls are unchanged.
+
+### FQ-225 (#225, partial): two hot paths
+
+- **`TodoList.lua`**: `RefreshLocations` step 5 only runs its per-character by-name quantity map (about 117k entries on the profiled account) when a pending task is still `unavailable` with no depositor; on the hot triggers there is usually none, and the map was rebuilt for nothing.
+- **`TrackerAuctions.lua`**: `GetAuctionSummaryByCharacter` is cached for 5 seconds keyed by log length, so the header, characters page and mini view share one pass per refresh. The sync deserialize chunking and the owned-auction matching remain on the ticket.
+
+### Housekeeping
+
+Milestones `v0.13.4` and `Backlog` created and every open issue assigned (FQ-168). `CLAUDE.md` adopts the cross-repo protocol and `TODO.md` drops the ledger migration (FQ-167, FQ-203, PR #301). #162, #147, #106 closed as shipped. #239 is waiting on the player to say which view they mean.
+
 ## v0.13.4-alpha5
 
 Two changes: the Deal Finder marks the realm the player is logged into (FQ-107), and the To-Do Generator page can no longer die half drawn when generation raises (FQ-299 hardening; root cause still open). **Schema stays at 14.** Cogworks-1.0 stays at `v0.17.0`. Two new files, `test/currentrealm_spec.lua` and `test/generatorasync_spec.lua` (tests only). `flipqueue.toc` drops `120105` and declares `## Interface: 120107` only, as alpha4 announced (technical-standards section 11: legacy TOC goes one release after patch day). **F8 not run**: the maintainer is handing this build to the alpha channel for the in-game check. Built from PR #298 and PR #300 (both squash-merged); master passes all 29 spec files.

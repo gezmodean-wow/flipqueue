@@ -6,6 +6,37 @@ The engineering-detail companion lives in `CHANGELOG.md` (commit-readerese — f
 
 ---
 
+## v0.13.4-alpha6
+
+Eight requests from the backlog in one build: a key binding for Post Next, net worth in the mini view, the deposits you owe other characters, saved templates and old lists, a Retry button on the bank popup, partial pulls from stacks, and two speed fixes.
+
+### Key bindings
+
+- **Post Next on a key.** Under Key Bindings > AddOns > FlipQueue you can bind *Post next ready item*. With the Auction House open it does exactly what the drawer's Post Next button does, one item per press. If nothing has been scanned yet it runs the to-do scan and asks you to press again. A player asked for this because the list shrinks as items post and the buttons move up under the mouse. *Toggle FlipQueue window* is there too.
+
+### Mini view
+
+- **Net worth in the header.** If you run Tally, the mini view header shows your account net worth from Tally's latest snapshot. Hover for gold, item value, the warband share and when the snapshot was taken. Turn it off under Settings > Mini View if you do not want it. Nothing shows when Tally is not loaded.
+- **Deposits you owe other characters.** When one of your characters holds an item that a different character is going to sell, the holder now sees it in the mini view as a `[DEPOSIT] <item> [for Name]` row, counted under "to deposit". Before, the bank popup deposited it without the to-do view ever mentioning it.
+
+### Lists
+
+- **Save a list as a template.** The active list and every queued list on the Generator page have a new `T` button. Type a name, press Enter, and the list is saved as a template. A new Templates section lists them with buttons to queue a copy, rename or delete. Templates have been an option in the Regenerate track for a while; now you can make them.
+- **See your old lists.** Finished, cleared and discarded lists appear in a collapsed Old lists section on the Generator page, newest first, with why and when they were put away. Restore a copy to the queue with the old prices, or delete it. For fresh prices, pick the list in the Regenerate track, which already offered old lists as a starting point.
+
+### Bank
+
+- **Retry failed pulls without reopening the bank.** When a pull run finishes with failures, the popup now shows a Retry failures button while the bank is still open. It re-runs only the failed pulls and the progress bar carries on. Closing the bank and coming back still works as before.
+- **Partial stacks.** A task for 5 of an item no longer drags the whole stack of 20 out of the bank and then schedules a deposit for the 15 extra. FlipQueue splits the stack and pulls only what the task needs. If your bags have no empty slot for the split, that item is reported as not pulled so you can make room.
+
+### Speed
+
+- Two slow passes that ran on every bag update and every window refresh on large accounts now run only when they have something to do. The multi-account sync work continues separately.
+
+### Still open
+
+- The Generator freeze reported on alpha4 is still being tracked down; alpha5 added the logging that will show the cause. If you hit it, type `/fq debug` and send the log.
+
 ## v0.13.4-alpha5
 
 Two changes: the Deal Finder shows which realm you are on, and the To-Do Generator tells you when it fails instead of freezing.
