@@ -1354,6 +1354,11 @@ function BankQueue:ProcessSync(ops, label, callback)
     -- items the player needs to investigate (#127). Without this the player
     -- only sees a "N pull(s) failed" count with no item context.
     local failedNames = {}
+    -- The failed ops themselves, parallel to failedNames, so the popup can
+    -- offer an in-session retry of exactly those moves (FQ-133). A pull op
+    -- carries its source bag/slot and destination type; nothing else is
+    -- needed to replay it.
+    local failedOps = {}
     -- Optimistic-tick bookkeeping for #127. We emit a progress tick the
     -- moment IssueOne actually issues a move (return true), so the popup
     -- bar advances move-by-move during a long execution instead of jumping
@@ -1510,6 +1515,7 @@ function BankQueue:ProcessSync(ops, label, callback)
                 if not bankOpen then
                     nonRetryableErrors = nonRetryableErrors + 1
                     table.insert(failedNames, op.name or "?")
+                    table.insert(failedOps, op)
                     if trace then
                         ns:PrintDebug(string.format(
                             "[pull-trace] BANK-CLOSED %s @ bag=%s slot=%s",
@@ -1536,6 +1542,7 @@ function BankQueue:ProcessSync(ops, label, callback)
                 if not bankOpen then
                     nonRetryableErrors = nonRetryableErrors + 1
                     table.insert(failedNames, op.name or "?")
+                    table.insert(failedOps, op)
                     if trace then
                         ns:PrintDebug(string.format(
                             "[pull-trace] BANK-CLOSED-DEPOSIT %s @ bag=%s slot=%s",
@@ -1575,6 +1582,7 @@ function BankQueue:ProcessSync(ops, label, callback)
                 if not destBag then
                     nonRetryableErrors = nonRetryableErrors + 1
                     table.insert(failedNames, op.name or "?")
+                    table.insert(failedOps, op)
                     if trace then
                         ns:PrintDebug(string.format(
                             "[pull-trace] NO-DEST %s @ src bag=%s slot=%s destType=%s — no slot found",
@@ -1714,6 +1722,7 @@ function BankQueue:ProcessSync(ops, label, callback)
                 -- chase down.
                 for _, op in ipairs(nextRound) do
                     table.insert(failedNames, op.name or "?")
+                    table.insert(failedOps, op)
                 end
                 finishAttempts(nonRetryableErrors + #nextRound)
             end
@@ -1747,6 +1756,7 @@ function BankQueue:ProcessSync(ops, label, callback)
                     ReportOpError(op, err)
                     nonRetryableErrors = nonRetryableErrors + 1
                     table.insert(failedNames, op.name or "?")
+                    table.insert(failedOps, op)
                 end
                 if i < #remainingOps then
                     local delay = CurrentInterMoveDelay()
@@ -1776,7 +1786,7 @@ function BankQueue:ProcessSync(ops, label, callback)
         if BankQueue.onProgress and overTick > 0 then
             BankQueue.onProgress(-overTick, totalQueued, nil)
         end
-        if callback then callback(successNames, totalErrors, failedNames) end
+        if callback then callback(successNames, totalErrors, failedNames, failedOps) end
     end)
 end
 
