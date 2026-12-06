@@ -48,8 +48,57 @@ ns.REAGENT_BAG = 5                        -- dedicated reagent bag slot
 -- INVENTORY_BAGS so non-reagent bank items don't get routed to the reagent
 -- bag (where the server would reject them).
 ns.ALL_PLAYER_BAGS = {0, 1, 2, 3, 4, 5}
-ns.BANK_TABS = {6, 7, 8, 9, 10, 11}
-ns.WARBANK_TABS = {12, 13, 14, 15, 16}
+
+-- Bank and warbank tab bag indexes are read from Enum.BagIndex by name, not
+-- hardcoded. Patch 12.1.7 grew the character bank from six tabs to nine and
+-- shifted the warbank tabs from bag IDs 12-16 to 15-23; the literal tables
+-- that used to live here made Pull Bank walk three character-bank tabs plus
+-- the first two warbank tabs and answer "Nothing to pull" (FQ-294, #293).
+-- Syndicator resolves the same enum names, which is why the generator still
+-- saw the warbank items while the pull planner did not.
+--
+-- ns.ResolveBankTabIndexes(bagIndexEnum) is pure so the spec can feed it
+-- each enum shape. Names are consecutive `CharacterBankTab_N` /
+-- `AccountBankTab_N` from N = 1 and stop at the first missing one. When the
+-- enum carries neither name (headless specs, or a client older than the
+-- 11.2 bank-tab system) the pre-12.1.7 live values are the fallback.
+local LEGACY_BANK_TABS    = {6, 7, 8, 9, 10, 11}
+local LEGACY_WARBANK_TABS = {12, 13, 14, 15, 16}
+local MAX_BANK_TABS = 20  -- loop guard only; 12.1.7 defines nine of each
+
+function ns.ResolveBankTabIndexes(bagIndexEnum)
+    local function collect(prefix)
+        local out = {}
+        if type(bagIndexEnum) ~= "table" then return out end
+        for i = 1, MAX_BANK_TABS do
+            local v = bagIndexEnum[prefix .. i]
+            if type(v) ~= "number" then break end
+            out[#out + 1] = v
+        end
+        return out
+    end
+    local bank = collect("CharacterBankTab_")
+    local warbank = collect("AccountBankTab_")
+    if #bank == 0 then bank = { unpack(LEGACY_BANK_TABS) } end
+    if #warbank == 0 then warbank = { unpack(LEGACY_WARBANK_TABS) } end
+    return bank, warbank
+end
+
+ns.BANK_TABS, ns.WARBANK_TABS = ns.ResolveBankTabIndexes(Enum and Enum.BagIndex)
+
+-- Which bank a bag ID belongs to: "bank" (a character bank tab, or -1, the
+-- pre-tab main bank container some older paths still pass), "warbank", or
+-- nil for anything else (player bags, reagent bag, unknown). Set lookups
+-- over the resolved tables, so this follows Enum.BagIndex as well; BankQueue
+-- maps the kind onto Enum.BankType for the bank panel switch.
+local bankKindByBag = {}
+for _, b in ipairs(ns.BANK_TABS) do bankKindByBag[b] = "bank" end
+for _, b in ipairs(ns.WARBANK_TABS) do bankKindByBag[b] = "warbank" end
+bankKindByBag[-1] = "bank"
+function ns:BankKindForBag(bagID)
+    if type(bagID) ~= "number" then return nil end
+    return bankKindByBag[bagID]
+end
 
 -- Empty slots across the bags the player is carrying, i.e. how many items a
 -- pull can actually land. INVENTORY_BAGS only, matching where pulls are routed

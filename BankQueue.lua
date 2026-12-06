@@ -37,23 +37,17 @@ local IsLockdownActive
 -- Helpers
 --------------------------
 
--- Determine the bank type for a bag ID. Uses the same numeric ranges as
--- ns.BANK_TABS (6-11) and ns.WARBANK_TABS (12-16) instead of Enum.BagIndex
--- constants — some of those constants (BankBag_1..BankBag_7,
--- AccountBankTab_1..AccountBankTab_5) aren't defined on every client/patch,
--- and a missing constant would crash the comparison with "compare nil with
--- number".
+-- Determine the bank type for a bag ID. Membership comes from the tables
+-- Core.lua resolves out of Enum.BagIndex (ns.BANK_TABS / ns.WARBANK_TABS via
+-- ns:BankKindForBag), never from literal ranges: 12.1.7 moved the warbank
+-- tabs from bag IDs 12-16 to 15-23, and the `bagID >= 12 and bagID <= 16`
+-- test that used to live here sent pulls from character-bank tabs 7-9 to the
+-- warbank panel (FQ-294). Returns nil for anything outside the bank.
 local function GetBankTypeForBag(bagID)
-    if type(bagID) ~= "number" then return nil end
     if not Enum or not Enum.BankType then return nil end
-    -- Warbank tabs: 12-16 (account bank)
-    if bagID >= 12 and bagID <= 16 then
-        return Enum.BankType.Account
-    end
-    -- Character bank: -1 (main bank slot) or 6-11 (character bank bags)
-    if bagID == -1 or (bagID >= 6 and bagID <= 11) then
-        return Enum.BankType.Character
-    end
+    local kind = ns.BankKindForBag and ns:BankKindForBag(bagID)
+    if kind == "warbank" then return Enum.BankType.Account end
+    if kind == "bank" then return Enum.BankType.Character end
     return nil
 end
 
