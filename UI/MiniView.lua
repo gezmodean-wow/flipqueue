@@ -135,6 +135,66 @@ local collapseBtn = CreateIconButton(header, "Interface\\Buttons\\UI-MinusButton
 end)
 collapseBtn:SetPoint("RIGHT", importBtn, "LEFT", -ICON_SPACING, 0)
 
+-- Net worth readout (FQ-166). When Tally is loaded, its latest stored
+-- net-worth snapshot is shown at the right of the header with a breakdown
+-- on hover. The stored snapshot is what Tally itself shows (one capture per
+-- interval), so this is a table read per refresh, never a pricing pass.
+-- Hidden when Tally is absent, has no snapshot yet, or the player turns it
+-- off in Settings > Mini View.
+local nwFrame = CreateFrame("Frame", nil, header)
+nwFrame:SetSize(1, ICON_SIZE)
+nwFrame:SetPoint("RIGHT", collapseBtn, "LEFT", -6, 0)
+nwFrame.text = nwFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+nwFrame.text:SetPoint("RIGHT", nwFrame, "RIGHT", 0, 0)
+nwFrame:EnableMouse(true)
+nwFrame:Hide()
+
+local function FormatNetWorth(copper)
+    if ns.cw and ns.cw.FormatGoldShort then return ns.cw:FormatGoldShort(copper) end
+    return tostring(math.floor((copper or 0) / 10000)) .. "g"
+end
+
+nwFrame:SetScript("OnEnter", function(self)
+    local snap = self.snapshot
+    if not snap then return end
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:SetText("Net worth (from Tally)", 1, 1, 1)
+    GameTooltip:AddDoubleLine("Total", FormatNetWorth(snap.total), 0.7, 0.7, 0.7, 1, 0.82, 0)
+    GameTooltip:AddDoubleLine("Gold, all characters and warband", FormatNetWorth(snap.gold), 0.7, 0.7, 0.7, 1, 1, 1)
+    GameTooltip:AddDoubleLine("Items, saleable value", FormatNetWorth(snap.items), 0.7, 0.7, 0.7, 1, 1, 1)
+    local wb = snap.byRealm and snap.byRealm["(warband)"]
+    if wb then
+        GameTooltip:AddDoubleLine("Warband, gold and items", FormatNetWorth(wb), 0.7, 0.7, 0.7, 1, 1, 1)
+    end
+    if snap.atTime then
+        GameTooltip:AddLine("As of " .. date("%Y-%m-%d %H:%M", snap.atTime), 0.5, 0.5, 0.5)
+    end
+    GameTooltip:AddLine("Open Tally for the full breakdown.", 0.5, 0.5, 0.5)
+    GameTooltip:Show()
+end)
+nwFrame:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+local function UpdateNetWorthReadout()
+    local show = ns.db and ns.db.settings.miniShowNetWorth ~= false
+    local tally = show and _G.TallyAPI
+    local api = tally and tally.major == 1 and tally.api
+    local snap = nil
+    if api and api.GetNetWorthSnapshotAt then
+        local ok, res = pcall(api.GetNetWorthSnapshotAt, time())
+        if ok and type(res) == "table" then snap = res end
+    end
+    if not snap or (snap.total or 0) <= 0 then
+        nwFrame.snapshot = nil
+        nwFrame:SetWidth(1)
+        nwFrame:Hide()
+        return
+    end
+    nwFrame.snapshot = snap
+    nwFrame.text:SetText("|cff888888NW|r " .. ns.COLORS.YELLOW .. FormatNetWorth(snap.total) .. ns.COLORS.RESET)
+    nwFrame:SetWidth(math.max(1, nwFrame.text:GetStringWidth() + 2))
+    nwFrame:Show()
+end
+
 -- Unread mail indicator (left side, next to title). Hidden when no mail.
 local mailIcon = CreateFrame("Frame", nil, header)
 mailIcon:SetSize(ICON_SIZE, ICON_SIZE)
@@ -497,6 +557,7 @@ function UI:RefreshMini()
 
     -- Update per-partner status strip (replaces the old single sync dot)
     RefreshPartnerStrip()
+    UpdateNetWorthReadout()
 
     -- Drawer refreshes (they manage their own visibility state)
     if UI.RefreshToolDrawer then UI:RefreshToolDrawer() end
