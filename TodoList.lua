@@ -1094,6 +1094,22 @@ function TodoList:RefreshLocations()
     -- Include ALL characters (even current) — current char's bank items can be
     -- pulled and deposited to warbank for other characters.
     -- Step 4 already handled current char's BAG surplus; Step 5 handles bank items.
+    -- Only a pending task that is still "unavailable" with no depositor can
+    -- gain one here. On the hot triggers (BAG_UPDATE_DELAYED, bank and AH
+    -- open) there is usually no such task, and the map below (one entry per
+    -- item on every character, ~117k on a 69-character account) was being
+    -- rebuilt for nothing on every call (FQ-225).
+    local needsStep5 = false
+    for _, item in ipairs(current.tasks) do
+        if item.status == "pending" and item.assignedChar
+                and not item.depositFrom and item.source == "unavailable"
+                and (item.name or "") ~= "" then
+            needsStep5 = true
+            break
+        end
+    end
+    if not needsStep5 then return changed end
+
     local charAvailable = {} -- charKey -> { lname -> qty }
     for ck, charData in pairs(ns.db.characters or {}) do
         if (charData.role or "both") ~= "none"

@@ -439,6 +439,14 @@ function Tracker:GetAuctionSummaryByCharacter()
     if not ns.db then return {} end
 
     local now = time()
+    -- One UI refresh asks for this from the header, the characters page and
+    -- the mini view, and each call was a full pass over the log (17k entries
+    -- on the profiled account). Cache for a few seconds, keyed by log length
+    -- so a new entry invalidates at once (FQ-225).
+    local cache = self._auctionSummaryCache
+    if cache and cache.logLen == #ns.db.log and (now - cache.at) < 5 then
+        return cache.byChar
+    end
     local byChar = {} -- charKey -> {active, done, soonest}
 
     for _, entry in ipairs(ns.db.log) do
@@ -469,6 +477,7 @@ function Tracker:GetAuctionSummaryByCharacter()
         end
     end
 
+    self._auctionSummaryCache = { byChar = byChar, logLen = #ns.db.log, at = now }
     return byChar
 end
 
