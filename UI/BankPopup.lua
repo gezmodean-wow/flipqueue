@@ -495,6 +495,101 @@ UpdateProgressBar = function(f)
     end
 end
 
+
+-- In-session retry of the pull ops that failed (FQ-133). A player watched
+-- 85 of 86 pulls land and looked for a retry button; the only paths were
+-- the chat hint and FQ-132's reopen flow. The failed ops are replayed
+-- through the same ProcessSync the first pass used, from the button's
+-- hardware event, with the same progress hookup so the bar resumes.
+-- Deposit failures are not retried here (items in bags can have moved;
+-- the next bank visit reconciles them).
+local function RetryFailedOps(f)
+    if not execState or not execState._failedOps or #execState._failedOps == 0 then return end
+    if not (BankFrame and BankFrame:IsShown()) then
+        ns:Print("Open the bank to retry the failed pulls.")
+        return
+    end
+    if ns.BankQueue.processing then return end
+
+    local retryOps = {}
+    for _, op in ipairs(execState._failedOps) do
+        if op.op == "pull" then table.insert(retryOps, op) end
+    end
+    if #retryOps == 0 then return end
+
+    -- The retried ops go back to "pending": failed drops by their count so
+    -- completed + failed still sums to totalOps when they land or fail again.
+    execState.failed = math.max(0, execState.failed - #retryOps)
+    execState._failedOps = {}
+    execState._failedNames = {}
+    execState._retryRound = (execState._retryRound or 0) + 1
+    execState.phase = "Pulling"
+    if ns.PrintDebug then
+        ns:PrintDebug(string.format("[bank-popup] retry round %d: %d pull op(s)",
+            execState._retryRound, #retryOps))
+    end
+
+    -- Rows: what is being retried, in place of the summary.
+    for _, row in pairs(f.rows) do row:Hide() end
+    local idx = 1
+    idx = AddSectionHeader(f, idx, "Retrying " .. #retryOps .. " failed pull(s)")
+    for _, op in ipairs(retryOps) do
+        idx = AddItemRow(f, idx, op.icon, op.name, "x" .. (op.quantity or 1))
+    end
+    f.title:SetText(ns.COLORS.YELLOW .. "FlipQueue|r Bank Operations")
+    f.execBtn:Hide()
+    UpdateProgressBar(f)
+    ResizePopup(f, idx - 1, false, true)
+
+    ns.BankQueue.onProgress = function(deltaSuccess, _total, deltaNames)
+        UI:BankOpProgress(deltaSuccess or 0, 0, "Pulling", deltaNames)
+    end
+    ns.BankQueue.onWait = function(seconds, reason, kind)
+        if UI.BeginHeartbeat then UI:BeginHeartbeat(seconds, reason, kind) end
+    end
+    ns.BankQueue.onWaitEnd = function()
+        if UI.EndHeartbeat then UI:EndHeartbeat() end
+    end
+
+    ns.BankQueue:ProcessSync(retryOps, "Retrying failed pulls...", function(successNames, errorCount, failedNames, failedOps)
+        if #successNames > 0 and ns.cw and ns.cw.Toast then
+            ns.cw:Toast({ severity = "success", text = "Pulled: " .. table.concat(successNames, ", ") })
+        end
+        if errorCount > 0 then
+            local detail = (failedNames and #failedNames > 0)
+                and (": " .. table.concat(failedNames, ", ")) or ""
+            ns:Print(ns.COLORS.YELLOW .. errorCount .. " pull(s) failed again|r" .. detail)
+        end
+        UI:BankOpProgress(0, errorCount, "Pulling", nil, failedNames, failedOps)
+        -- FQ-132's reopen flag tracks what is still outstanding.
+        if ns.db and ns.db._lastBankFailures then
+            local charKey = ns.GetCharKey and ns:GetCharKey()
+            if charKey then
+                if errorCount > 0 then
+                    ns.db._lastBankFailures[charKey] = {
+                        errorCount = errorCount, failedNames = failedNames, timestamp = time(),
+                    }
+                else
+                    ns.db._lastBankFailures[charKey] = nil
+                end
+            end
+        end
+        C_Timer.After(0.3, function()
+            if ns.Scanner then
+                if ns.Scanner.ScanCurrentCharacter then ns.Scanner:ScanCurrentCharacter() end
+                if ns.Scanner.ScanBank then ns.Scanner:ScanBank() end
+            end
+            if ns.TodoList then
+                if ns.TodoList.RefreshLocations then ns.TodoList:RefreshLocations() end
+                if ns.TodoList.RefreshTaskSteps then ns.TodoList:RefreshTaskSteps() end
+            end
+            if UI.Refresh then UI:Refresh() end
+            if UI.RefreshMini then UI:RefreshMini() end
+            UI:BankPopupComplete()
+        end)
+    end)
+end
+
 local function ShowCompletionSummary(f)
     if not execState then
         if ns.PrintDebug then ns:PrintDebug("[bank-popup] ShowCompletionSummary called with nil execState — bailing") end
@@ -555,10 +650,17 @@ local function ShowCompletionSummary(f)
             idx = AddItemRow(f, idx, "Interface\\Icons\\INV_Misc_Coin_01", desc)
         end
     end
+    -- Retry is offered for failed pulls while the bank is still open
+    -- (FQ-133); otherwise the hint points at the reopen flow (FQ-132).
+    local retryable = 0
+    for _, op in ipairs(execState._failedOps or {}) do
+        if op.op == "pull" then retryable = retryable + 1 end
+    end
+    local canRetry = retryable > 0 and BankFrame and BankFrame:IsShown()
     if execState.failed > 0 then
         idx = AddItemRow(f, idx, "Interface\\RaidFrame\\ReadyCheck-NotReady",
             execState.failed .. " operation(s) failed",
-            "reopen the bank to retry")
+            canRetry and "use Retry below, or reopen the bank" or "reopen the bank to retry")
         -- Render each failed item by name so the player can see exactly
         -- which moves didn't go through (#127). Without this they only
         -- get the count and have to read chat to learn what's missing.
@@ -570,7 +672,14 @@ local function ShowCompletionSummary(f)
         end
     end
 
-    ResizePopup(f, idx - 1, false, true)
+    if canRetry then
+        f.execBtn:Show()
+        f.execBtn.text:SetText("Retry failures (" .. retryable .. ")")
+        f.execBtn:SetScript("OnClick", function() RetryFailedOps(f) end)
+    else
+        f.execBtn:Hide()
+    end
+    ResizePopup(f, idx - 1, canRetry and true or false, true)
     -- Stays visible until bank closes (BANKFRAME_CLOSED calls HideBankPopup)
 end
 
@@ -593,6 +702,7 @@ function UI:BeginBankExecution(totalOps)
         _depositedCount = 0,
         _goldOps = {},
         _failedNames = {},
+        _failedOps = {},   -- replayable pull ops for Retry failures (FQ-133)
     }
     -- Reset the lerp bookkeeping so a new execution starts from an empty
     -- bar even if the previous one ended at full (#127).
@@ -610,7 +720,7 @@ end
 -- end for ops that issued optimistically but failed verification (#127).
 -- failedDetails is an optional list of failed item names; rendered as red
 -- rows in the completion summary.
-function UI:BankOpProgress(successCount, failCount, phase, details, failedDetails)
+function UI:BankOpProgress(successCount, failCount, phase, details, failedDetails, failedOps)
     if not execState then
         if ns.PrintDebug then
             ns:PrintDebug(string.format(
@@ -645,6 +755,12 @@ function UI:BankOpProgress(successCount, failCount, phase, details, failedDetail
     if failedDetails then
         for _, name in ipairs(failedDetails) do
             table.insert(execState._failedNames, name)
+        end
+    end
+    if failedOps then
+        execState._failedOps = execState._failedOps or {}
+        for _, op in ipairs(failedOps) do
+            table.insert(execState._failedOps, op)
         end
     end
 

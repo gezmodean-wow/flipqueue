@@ -486,7 +486,7 @@ function Tracker:ShowBankOpsPopup()
                     end
                 end
             end
-            ns.BankQueue:ProcessSync(pullOps, "Pulling from bank...", function(successNames, errorCount, failedNames)
+            ns.BankQueue:ProcessSync(pullOps, "Pulling from bank...", function(successNames, errorCount, failedNames, failedOps)
                 if #successNames > 0 then
                     ns.cw:Toast({ severity = "success", text = "Pulled: " .. table.concat(successNames, ", ") })
                 end
@@ -506,7 +506,9 @@ function Tracker:ShowBankOpsPopup()
                         }
                     end
                 end
-                if ns.UI then ns.UI:BankOpProgress(0, errorCount, "Pulling", nil, failedNames) end
+                -- failedOps lets the popup offer "Retry failures" in this
+                -- bank session (FQ-133); FQ-132's reopen flow stays the net.
+                if ns.UI then ns.UI:BankOpProgress(0, errorCount, "Pulling", nil, failedNames, failedOps) end
                 C_Timer.After(0.3, callback)
             end)
         end
