@@ -1624,6 +1624,12 @@ function TodoList:GenerateTodoListAsync(source, allocationOrder, opts, onProgres
         if not ok then
             -- Generation errored inside the coroutine. Surface to the default
             -- error handler and tell the caller so it can clear its loading UI.
+            -- Also write it to the debug log: most players run with script
+            -- errors hidden, and a "stuck" report with a clean log is
+            -- undiagnosable (FQ-299).
+            if ns.PrintDebug then
+                ns:PrintDebug("[Generate] failed: " .. tostring(result))
+            end
             if geterrorhandler then geterrorhandler()(result) end
             if onComplete then onComplete(nil) end
             return

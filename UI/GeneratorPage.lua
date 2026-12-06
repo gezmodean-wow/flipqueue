@@ -67,20 +67,32 @@ end
 local function AutoGenerate()
     if not ns.TodoList then return end
     local allocationOrder = UI:GetGenAllocationOrder()
-    UI:GenerateTodoListWithLoading(UI._genFrame, "fpScanner", allocationOrder, {
-        filterMode = UI._genFilterMode,
-        filterValue = UI._genFilterValue,
-        excludedItems = UI._genExcludedItems,
-    }, function(preview)
-        UI._generatorPreview = preview
-        -- Latch failure. The step-3 render auto-kicks generation whenever no
-        -- preview exists, so an erroring generation would otherwise loop
-        -- forever: render -> generate -> error -> nil preview -> refresh ->
-        -- render. Explicit user actions call AutoGenerate directly and are
-        -- unaffected, so a filter click still retries.
-        UI._genAutoFailed = (preview == nil)
-        UI:Refresh()
-    end)
+    -- Guarded: this is called from inside the step-3 render and from the
+    -- import hand-off. An error escaping here used to kill the render half
+    -- way (priority rows drawn, nothing below them, footer stale) with no
+    -- trace in the log (FQ-299). Now the failure is latched, logged and the
+    -- page finishes drawing with a message in place of the preview.
+    local ok, err = pcall(UI.GenerateTodoListWithLoading, UI, UI._genFrame, "fpScanner",
+        allocationOrder, {
+            filterMode = UI._genFilterMode,
+            filterValue = UI._genFilterValue,
+            excludedItems = UI._genExcludedItems,
+        }, function(preview)
+            UI._generatorPreview = preview
+            -- Latch failure. The step-3 render auto-kicks generation whenever
+            -- no preview exists, so an erroring generation would otherwise
+            -- loop forever: render -> generate -> error -> nil preview ->
+            -- refresh -> render. Explicit user actions call AutoGenerate
+            -- directly and are unaffected, so a filter click still retries.
+            UI._genAutoFailed = (preview == nil)
+            UI:Refresh()
+        end)
+    if not ok then
+        UI._generatorPreview = nil
+        UI._genAutoFailed = true
+        ns:PrintDebug("[Generate] auto-generate raised: " .. tostring(err))
+        if geterrorhandler then geterrorhandler()(err) end
+    end
 end
 
 -- Accessors that read/write DB settings (with fallback defaults for before InitDB runs)
@@ -2993,6 +3005,12 @@ function UI:RefreshGeneratorPage(pending)
             end
             statusText = statusText .. "|r"
             s3.statusLabel:SetText(statusText)
+        elseif UI._genAutoFailed and ns:ImportGetCount("fpScanner") > 0 then
+            -- Generation raised and was latched (FQ-299). Say so where the
+            -- preview would be, and point at the log that now holds the error.
+            s3.statusLabel:SetText(
+                ns.COLORS.RED .. "Could not build the list. "
+                .. "Type /fq debug and send the log; click a priority row or filter to retry.|r")
         else
             s3.statusLabel:SetText(
                 ns.COLORS.GRAY .. "Import deals to generate a preview|r")

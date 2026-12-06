@@ -1074,7 +1074,10 @@ function UI:Refresh()
     -- Hide old standalone tutorial frame if it exists
     if self._tutorialFrame then self._tutorialFrame:Hide() end
 
-    -- Render active page
+    -- Render active page. Guarded as a unit (FQ-299): one error inside a
+    -- page renderer used to leave the page half drawn, the footer stale and
+    -- nothing in the debug log, which players can only describe as "stuck".
+    local renderOk, renderErr = xpcall(function()
     if self.currentPage == "todo" then
         self:RefreshTodoPage()
 
@@ -1133,6 +1136,19 @@ function UI:Refresh()
 
     elseif self.currentPage == "about" then
         self:RefreshAboutPage()
+    end
+    end, function(err)
+        local stack = (type(debugstack) == "function") and debugstack(2, 12, 0) or ""
+        return tostring(err) .. (stack ~= "" and ("\n" .. stack) or "")
+    end)
+    if not renderOk then
+        ns:PrintDebug("[UI] page '" .. tostring(self.currentPage) .. "' failed to draw: "
+            .. tostring(renderErr))
+        if mainFrame.statusText then
+            mainFrame.statusText:SetText(ns.COLORS.RED
+                .. "This page hit an error while drawing. Type /fq debug and send the log.|r")
+        end
+        if geterrorhandler then geterrorhandler()(renderErr) end
     end
 
     -- Tutorial overlay: show callouts on top of the rendered page

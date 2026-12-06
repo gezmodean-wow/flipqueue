@@ -639,12 +639,22 @@ function UI:GenerateTodoListWithLoading(parent, source, allocationOrder, opts, o
         UI._genLoadingParent = nil
     end
     if not handle and parent and ns.cw and ns.cw.ShowLoading then
-        handle = ns.cw:ShowLoading(parent, {
+        -- The banner is decoration. If it fails to build (a theme or template
+        -- problem on some client), generation still has to run and the page
+        -- still has to finish drawing (FQ-299), so a failure here is logged
+        -- and the run continues without a banner.
+        local okBanner, bannerOrErr = pcall(ns.cw.ShowLoading, ns.cw, parent, {
             text = "Generating to-do list…",
             progress = 0,
         })
-        UI._genLoadingHandle = handle
-        UI._genLoadingParent = parent
+        if okBanner then
+            handle = bannerOrErr
+            UI._genLoadingHandle = handle
+            UI._genLoadingParent = parent
+        else
+            ns:PrintDebug("[Generate] loading banner failed: " .. tostring(bannerOrErr))
+            handle = nil
+        end
     end
     UI._genInFlight = true
 
@@ -661,7 +671,13 @@ function UI:GenerateTodoListWithLoading(parent, source, allocationOrder, opts, o
         if onComplete then onComplete(preview) end
     end
 
-    local run = ns.TodoList:GenerateTodoListAsync(source, allocationOrder, opts,
+    -- Starting the run can itself raise (the synchronous preamble of the
+    -- generator runs inside the first pump, but the glue around it does not).
+    -- Without this guard the in-flight flag stayed set with no banner and no
+    -- completion, and every later render skipped generation: the page looked
+    -- frozen with nothing in the log (FQ-299).
+    local okRun, runOrErr = pcall(ns.TodoList.GenerateTodoListAsync, ns.TodoList,
+        source, allocationOrder, opts,
         function(processed, total)
             if handle and total and total > 0 then
                 handle:SetProgress(processed / total)
@@ -670,6 +686,13 @@ function UI:GenerateTodoListWithLoading(parent, source, allocationOrder, opts, o
             end
         end,
         Finish)
+    if not okRun then
+        ns:PrintDebug("[Generate] could not start: " .. tostring(runOrErr))
+        if geterrorhandler then geterrorhandler()(runOrErr) end
+        if not done then Finish(nil) end
+        return false
+    end
+    local run = runOrErr
     -- A small list can finish inside the first pump, i.e. before this
     -- assignment — don't park a handle for an already-completed run, or the
     -- next call would "supersede" a dead one and, worse, we'd hold a stale
