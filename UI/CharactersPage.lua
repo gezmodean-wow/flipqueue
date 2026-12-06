@@ -489,6 +489,13 @@ local configWidgets = {}  -- named references to sub-widgets
 
 local TAB_ICON_SIZE = 26
 local TAB_SPACING = 4
+-- Tab buttons wrap after six: 6 x (26 + 4) = 180px fits the 210px config
+-- panel, and 12.1.7's nine bank / nine warbank tabs (FQ-294) take a second
+-- row instead of running off the panel's right edge.
+local TABS_PER_ROW = 6
+local TAB_ROW_H = TAB_ICON_SIZE + 16   -- icon + number label + gap
+local function TabRows(n) return math.max(1, math.ceil(n / TABS_PER_ROW)) end
+local function TabBlockHeight(n) return TAB_ICON_SIZE + 18 + (TabRows(n) - 1) * TAB_ROW_H end
 
 local function EnsureConfigPanel(tableContainer)
     if configPanel then return end
@@ -673,7 +680,8 @@ local function EnsureConfigPanel(tableContainer)
     div3:SetPoint("RIGHT", configPanel, "RIGHT", R_MARGIN, 0)
     div3:SetColorTexture(0.35, 0.35, 0.45, 0.6)
 
-    -- Bank tab selection: personal bank (6 tabs)
+    -- Bank tab selection: personal bank, one button per ns.BANK_TABS entry
+    -- (nine on 12.1.7; the refresh hides tabs the character has not bought).
     local bankLabel = configPanel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     bankLabel:SetPoint("TOPLEFT", div3, "BOTTOMLEFT", 0, -4)
     bankLabel:SetTextColor(0.9, 0.8, 0.3)
@@ -681,10 +689,12 @@ local function EnsureConfigPanel(tableContainer)
     configWidgets.bankLabel = bankLabel
 
     configWidgets.bankTabBtns = {}
-    for i = 1, 6 do
+    for i = 1, #ns.BANK_TABS do
         local tabBtn = CreateFrame("CheckButton", nil, configPanel)
         tabBtn:SetSize(TAB_ICON_SIZE, TAB_ICON_SIZE)
-        tabBtn:SetPoint("TOPLEFT", bankLabel, "BOTTOMLEFT", (i - 1) * (TAB_ICON_SIZE + TAB_SPACING), -4)
+        tabBtn:SetPoint("TOPLEFT", bankLabel, "BOTTOMLEFT",
+            ((i - 1) % TABS_PER_ROW) * (TAB_ICON_SIZE + TAB_SPACING),
+            -4 - math.floor((i - 1) / TABS_PER_ROW) * TAB_ROW_H)
 
         tabBtn.icon = tabBtn:CreateTexture(nil, "ARTWORK")
         tabBtn.icon:SetSize(TAB_ICON_SIZE - 2, TAB_ICON_SIZE - 2)
@@ -713,13 +723,15 @@ local function EnsureConfigPanel(tableContainer)
     -- Divider before warbank
     local div4 = configPanel:CreateTexture(nil, "ARTWORK")
     div4:SetHeight(1)
-    -- Position dynamically below bank tabs: bankLabel + 4 + TAB_ICON_SIZE + label height + gap
-    div4:SetPoint("TOPLEFT", bankLabel, "BOTTOMLEFT", 0, -(TAB_ICON_SIZE + 18))
+    -- Below the bank tab rows; ShowConfigPanel re-anchors it to the rows that
+    -- are actually shown once the API says how many tabs were bought.
+    div4:SetPoint("TOPLEFT", bankLabel, "BOTTOMLEFT", 0, -TabBlockHeight(#ns.BANK_TABS))
     div4:SetPoint("RIGHT", configPanel, "RIGHT", R_MARGIN, 0)
     div4:SetColorTexture(0.35, 0.35, 0.45, 0.6)
     configWidgets.div4 = div4
 
-    -- Warbank tab selection (5 tabs, global/shared)
+    -- Warbank tab selection (global/shared), one button per ns.WARBANK_TABS
+    -- entry (nine on 12.1.7; the refresh hides tabs not yet bought).
     local wbLabel = configPanel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     wbLabel:SetPoint("TOPLEFT", div4, "BOTTOMLEFT", 0, -4)
     wbLabel:SetTextColor(0.9, 0.8, 0.3)
@@ -727,10 +739,12 @@ local function EnsureConfigPanel(tableContainer)
     configWidgets.wbLabel = wbLabel
 
     configWidgets.warbankTabBtns = {}
-    for i = 1, 5 do
+    for i = 1, #ns.WARBANK_TABS do
         local tabBtn = CreateFrame("CheckButton", nil, configPanel)
         tabBtn:SetSize(TAB_ICON_SIZE, TAB_ICON_SIZE)
-        tabBtn:SetPoint("TOPLEFT", wbLabel, "BOTTOMLEFT", (i - 1) * (TAB_ICON_SIZE + TAB_SPACING), -4)
+        tabBtn:SetPoint("TOPLEFT", wbLabel, "BOTTOMLEFT",
+            ((i - 1) % TABS_PER_ROW) * (TAB_ICON_SIZE + TAB_SPACING),
+            -4 - math.floor((i - 1) / TABS_PER_ROW) * TAB_ROW_H)
 
         tabBtn.icon = tabBtn:CreateTexture(nil, "ARTWORK")
         tabBtn.icon:SetSize(TAB_ICON_SIZE - 2, TAB_ICON_SIZE - 2)
@@ -761,7 +775,7 @@ local function EnsureConfigPanel(tableContainer)
     -- changes.
     local div5 = configPanel:CreateTexture(nil, "ARTWORK")
     div5:SetHeight(1)
-    div5:SetPoint("TOPLEFT", wbLabel, "BOTTOMLEFT", 0, -(TAB_ICON_SIZE + 18))
+    div5:SetPoint("TOPLEFT", wbLabel, "BOTTOMLEFT", 0, -TabBlockHeight(#ns.WARBANK_TABS))
     div5:SetPoint("RIGHT", configPanel, "RIGHT", R_MARGIN, 0)
     div5:SetColorTexture(0.35, 0.35, 0.45, 0.6)
     configWidgets.div5 = div5
@@ -1044,7 +1058,32 @@ local function ShowConfigPanel(charKey)
         if ok2 and data2 then warbankTabData = data2 end
     end
 
-    for i = 1, 6 do
+    -- Show a button only for tabs that exist when the API says how many were
+    -- bought; an empty answer (API missing) keeps every button visible rather
+    -- than hiding them all. Returns how many buttons are shown so the divider
+    -- below can sit under the last used row.
+    local function ShowBoughtTabs(btns, tabData)
+        local shown = 0
+        for i, btn in ipairs(btns) do
+            if tabData and #tabData > 0 and not tabData[i] then
+                btn:Hide()
+            else
+                btn:Show()
+                shown = i
+            end
+        end
+        return shown
+    end
+    local bankShown = ShowBoughtTabs(configWidgets.bankTabBtns, bankTabData)
+    local wbShown = ShowBoughtTabs(configWidgets.warbankTabBtns, warbankTabData)
+    configWidgets.div4:ClearAllPoints()
+    configWidgets.div4:SetPoint("TOPLEFT", configWidgets.bankLabel, "BOTTOMLEFT", 0, -TabBlockHeight(bankShown))
+    configWidgets.div4:SetPoint("RIGHT", configPanel, "RIGHT", -8, 0)
+    configWidgets.div5:ClearAllPoints()
+    configWidgets.div5:SetPoint("TOPLEFT", configWidgets.wbLabel, "BOTTOMLEFT", 0, -TabBlockHeight(wbShown))
+    configWidgets.div5:SetPoint("RIGHT", configPanel, "RIGHT", -8, 0)
+
+    for i = 1, #ns.BANK_TABS do
         local btn = configWidgets.bankTabBtns[i]
         local charCfg = pt.bank and pt.bank[charKey]
         local enabled = not charCfg or charCfg[i] ~= false
@@ -1097,7 +1136,7 @@ local function ShowConfigPanel(charKey)
     end
 
     -- Warbank tab buttons (global/shared)
-    for i = 1, 5 do
+    for i = 1, #ns.WARBANK_TABS do
         local btn = configWidgets.warbankTabBtns[i]
         local enabled = not pt.warbank or pt.warbank[i] ~= false
 

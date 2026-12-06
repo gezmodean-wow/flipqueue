@@ -129,7 +129,7 @@ Designed to work alongside [FlippingPal.com](https://flippingpal.com), [TradeSki
 
 ## Requirements
 
-- World of Warcraft: The War Within (Interface 120001)
+- World of Warcraft: Midnight, patch 12.1.5 or 12.1.7 (Interface 120105 / 120107)
 
 ## Optional Integrations
 

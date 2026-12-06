@@ -688,7 +688,8 @@ function ns:IsWarbankTabEnabled(i)
     return not cfg or cfg[i] ~= false
 end
 
--- Returns the list of warbank bag indices (12-16) filtered by settings
+-- Returns the warbank bag indices (ns.WARBANK_TABS, resolved from
+-- Enum.BagIndex in Core.lua) filtered by the per-tab settings.
 function ns:GetEnabledWarbankTabs()
     local result = {}
     for i, bagIndex in ipairs(ns.WARBANK_TABS) do
@@ -752,7 +753,8 @@ function ns:GetDepositOverflow()
     return s.enabled and true or false, s.crossStack and true or false
 end
 
--- Returns the list of bank bag indices (6-11) filtered by settings for current character
+-- Returns the character-bank bag indices (ns.BANK_TABS, resolved from
+-- Enum.BagIndex in Core.lua) filtered by the current character's settings.
 function ns:GetEnabledBankTabs()
     if not ns.db or not ns.db.settings.pullTabs then
         return ns.BANK_TABS
