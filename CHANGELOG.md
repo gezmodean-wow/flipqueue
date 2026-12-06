@@ -53,7 +53,7 @@ A player watched 85 of 86 pulls land and looked for a retry button; the popup on
 
 ### Housekeeping
 
-Milestones `v0.13.4` and `Backlog` created and every open issue assigned (FQ-168). `CLAUDE.md` adopts the cross-repo protocol and `TODO.md` drops the ledger migration (FQ-167, FQ-203, PR #301). #162, #147, #106 closed as shipped. #239 is waiting on the player to say which view they mean.
+Milestones `v0.13.4` and `Backlog` created and every open issue assigned (FQ-168). `CLAUDE.md` adopts the cross-repo protocol and `TODO.md` drops the ledger migration (FQ-167, FQ-203, PR #301; coordinator tickets CF-8 and CF-10). #162, #147, #106 closed as shipped. #239 is waiting on the player to say which view they mean.
 
 ## v0.13.4-alpha5
 
