@@ -673,6 +673,42 @@ function UI:RefreshMini()
         end
     end
 
+    -- Deposits this character owes other characters (FQ-142). A sell task
+    -- assigned elsewhere with depositFrom == us never passes the realm
+    -- filter above, so the depositor saw nothing here and was surprised
+    -- when the bank popup planned the deposit anyway. Listed with a
+    -- [DEPOSIT] prefix and the name of the character it is for.
+    if useTodoList and ns.TodoList.GetDepositorTasks then
+        for _, task in ipairs(ns.TodoList:GetDepositorTasks(charKey)) do
+            local item = task.item
+            local itemNumID = tonumber(item.itemID) or tonumber(item.itemKey and item.itemKey:match("^(%d+)"))
+            local itemKey = item.itemKey or ""
+            local idStr = type(item.itemID) == "string" and item.itemID or nil
+            local petSpecies = itemKey:match("^pet:(%d+)") or itemKey:match("^pet_(%d+)")
+                or (idStr and (idStr:match("^pet:(%d+)") or idStr:match("^pet_(%d+)")))
+            local taskName = item.name and item.name:lower() or nil
+            local inBags = (bagsItemKeys[itemKey] and bagsItemKeys[itemKey] > 0)
+                or (itemNumID and bagsItemIDs[itemNumID] and bagsItemIDs[itemNumID] > 0)
+                or (petSpecies and bagsPetSpecies[petSpecies] and bagsPetSpecies[petSpecies] > 0)
+                or (taskName and bagsItemNames[taskName] and bagsItemNames[taskName] > 0)
+            table.insert(tasks, {
+                name     = item.name or "?",
+                itemID   = item.itemID,
+                itemKey  = item.itemKey,
+                price    = item.expectedPrice,
+                realm    = item.targetRealm,
+                icon     = item.icon,
+                source   = item.source,
+                quantity = item.quantity or 1,
+                inBags   = inBags,
+                _taskIdx = task.taskIndex,
+                _isTodo  = true,
+                _depositFor = item.assignedChar,
+                _taskItem = item,
+            })
+        end
+    end
+
     local rowIndex = 0
     local personalRowEnd = 0  -- tracks end of current character's rows (collapse preserves these)
 
@@ -689,6 +725,8 @@ function UI:RefreshMini()
             else
                 buyCount = buyCount + 1
             end
+        elseif t._depositFor then
+            depositCount = depositCount + 1
         else
             postCount = postCount + 1
         end
@@ -784,7 +822,14 @@ function UI:RefreshMini()
 
             -- Status icon and suffix tag
             local statusIcon, statusTag
-            if task._isBuy then
+            if task._depositFor then
+                -- Deposit owed to another character (FQ-142): ready once the
+                -- item is in our bags, waiting while it still sits in our bank.
+                local forName = task._depositFor:match("^(.-)%-") or task._depositFor
+                statusIcon = task.inBags and "|TInterface\\RaidFrame\\ReadyCheck-Ready:0|t "
+                    or "|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t "
+                statusTag = ns.COLORS.ORANGE .. " [for " .. forName .. "]" .. ns.COLORS.RESET
+            elseif task._isBuy then
                 statusIcon = "|TInterface\\RaidFrame\\ReadyCheck-Waiting:0|t "
                 statusTag = ""
             elseif task.inBags then
@@ -828,6 +873,8 @@ function UI:RefreshMini()
                 else
                     namePrefix = ns.COLORS.CYAN .. "[BUY] " .. ns.COLORS.RESET
                 end
+            elseif task._depositFor then
+                namePrefix = ns.COLORS.ORANGE .. "[DEPOSIT] " .. ns.COLORS.RESET
             else
                 namePrefix = ns.COLORS.GREEN .. "[POST] " .. ns.COLORS.RESET
             end

@@ -611,6 +611,27 @@ function TodoList:GetCharacterTasks(charKey)
     return tasks
 end
 
+-- Tasks this character must deposit to the warbank for another character
+-- (FQ-142): sell tasks assigned elsewhere whose depositFrom is us and whose
+-- item has not reached the warbank yet. Same predicate as path (1) of
+-- Tracker:BuildDepositOps, so what the mini view lists is what the bank
+-- popup will plan. Returns { taskIndex, item } like GetCharacterTasks.
+function TodoList:GetDepositorTasks(charKey)
+    if not ns.db or not ns.db.todoLists or not ns.db.todoLists.active then
+        return {}
+    end
+    local tasks = {}
+    for i, item in ipairs(ns.db.todoLists.active.tasks or {}) do
+        if item.status == "pending"
+            and item.depositFrom == charKey
+            and item.assignedChar ~= charKey
+            and item.source ~= "warbank" then
+            table.insert(tasks, { taskIndex = i, item = item })
+        end
+    end
+    return tasks
+end
+
 -- Get summary of tasks grouped by character.
 -- Returns array of { charKey, taskCount, totalValue }, sorted by taskCount desc.
 function TodoList:GetCharacterSummary()
