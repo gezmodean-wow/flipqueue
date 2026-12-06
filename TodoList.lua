@@ -303,6 +303,113 @@ function TodoList:GetTemplates()
     return ns.db.todoLists.templates or {}
 end
 
+-- Deep copy of a list's tasks with runtime state stripped: the shape
+-- RegenerateList produces, so a template or restored list starts clean.
+local function SnapshotTasks(list)
+    local out = {}
+    for _, task in ipairs(list and list.tasks or {}) do
+        local copy = {}
+        for k, v in pairs(task) do copy[k] = v end
+        copy.status = "pending"
+        copy.failReason = nil
+        copy.completedAt = nil
+        copy.attempts = 0
+        table.insert(out, copy)
+    end
+    return out
+end
+
+-- Save a list as a named template (FQ-189). Overwrites a template of the
+-- same name. Returns the trimmed name, or nil when there is nothing to save.
+function TodoList:SaveTemplate(name, list)
+    if not ns.db or not ns.db.todoLists then return nil end
+    name = name and name:match("^%s*(.-)%s*$") or ""
+    if name == "" or not list or not list.tasks or #list.tasks == 0 then return nil end
+    ns.db.todoLists.templates = ns.db.todoLists.templates or {}
+    ns.db.todoLists.templates[name] = {
+        name       = name,
+        importType = list.importType,
+        tasks      = SnapshotTasks(list),
+        savedAt    = time(),
+    }
+    return name
+end
+
+function TodoList:DeleteTemplate(name)
+    if not ns.db or not ns.db.todoLists or not ns.db.todoLists.templates then return false end
+    if ns.db.todoLists.templates[name] == nil then return false end
+    ns.db.todoLists.templates[name] = nil
+    return true
+end
+
+-- Rename a template. Refuses an empty name or a clash with another template.
+function TodoList:RenameTemplate(oldName, newName)
+    if not ns.db or not ns.db.todoLists or not ns.db.todoLists.templates then return false end
+    newName = newName and newName:match("^%s*(.-)%s*$") or ""
+    local t = ns.db.todoLists.templates[oldName]
+    if not t or newName == "" or newName == oldName then return false end
+    if ns.db.todoLists.templates[newName] ~= nil then return false end
+    t.name = newName
+    ns.db.todoLists.templates[newName] = t
+    ns.db.todoLists.templates[oldName] = nil
+    return true
+end
+
+-- Template names sorted for display.
+function TodoList:GetTemplateNames()
+    local names = {}
+    for name in pairs(self:GetTemplates()) do table.insert(names, name) end
+    table.sort(names, function(a, b) return a:lower() < b:lower() end)
+    return names
+end
+
+-- Queue a fresh copy of a template as an upcoming list, prices as saved.
+-- The Regenerate track is the path for refreshed prices. Returns the queue
+-- index, or nil.
+function TodoList:QueueTemplate(name)
+    if not ns.db or not ns.db.todoLists then return nil end
+    local t = self:GetTemplates()[name]
+    if not t or not t.tasks or #t.tasks == 0 then return nil end
+    ns.db.todoLists.upcoming = ns.db.todoLists.upcoming or {}
+    table.insert(ns.db.todoLists.upcoming, {
+        name       = name,
+        importType = t.importType,
+        createdAt  = time(),
+        tasks      = SnapshotTasks(t),
+    })
+    return #ns.db.todoLists.upcoming
+end
+
+-- Archived lists, newest first: { list, archivedAt, reason } (FQ-157).
+function TodoList:GetArchivedLists()
+    if not ns.db or not ns.db.todoLists then return {} end
+    return ns.db.todoLists.archive or {}
+end
+
+-- Put a copy of an archived list back on the queue, every task pending
+-- again, prices as they were (FQ-157). The archive entry stays so the
+-- history is not lost. Returns the queue index, or nil.
+function TodoList:RestoreArchivedList(index)
+    if not ns.db or not ns.db.todoLists then return nil end
+    local entry = (ns.db.todoLists.archive or {})[index]
+    if not entry or not entry.list or not entry.list.tasks then return nil end
+    ns.db.todoLists.upcoming = ns.db.todoLists.upcoming or {}
+    table.insert(ns.db.todoLists.upcoming, {
+        name       = entry.list.name or "Restored list",
+        importType = entry.list.importType,
+        createdAt  = time(),
+        tasks      = SnapshotTasks(entry.list),
+    })
+    return #ns.db.todoLists.upcoming
+end
+
+function TodoList:DeleteArchivedList(index)
+    if not ns.db or not ns.db.todoLists or not ns.db.todoLists.archive then return false end
+    if not ns.db.todoLists.archive[index] then return false end
+    table.remove(ns.db.todoLists.archive, index)
+    return true
+end
+
 -- Sources for the Regenerate track: a flat array of { kind, label, list }
 -- entries the wizard can present in step 1. Kinds: "active", "queued",
 -- "template". Caller treats list read-only; regeneration produces a NEW
