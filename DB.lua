@@ -97,6 +97,7 @@ function ns:InitDB()
     -- players want a clean raid frame; this lets them hide FlipQueue's mini
     -- without losing it during open-world combat.
     if db.settings.hideMiniInInstance == nil then db.settings.hideMiniInInstance = false end
+    if db.settings.miniShowNetWorth == nil then db.settings.miniShowNetWorth = true end
     db.settings.pullBatchSize = db.settings.pullBatchSize or 5
     -- TSM integration defaults
     if db.settings.tsmEnabled == nil then db.settings.tsmEnabled = false end

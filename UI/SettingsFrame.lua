@@ -1678,6 +1678,20 @@ function UI:CreateSettingsPanel(parent)
         "hideMiniInInstance")
     sy = sy - h - ITEM_SPACING
 
+    settingsWidgets.miniShowNetWorth, h = CreateSettingsCheckbox(sc, sy,
+        "Show net worth from Tally in the header",
+        "When the Tally addon is loaded, show your account net worth (Tally's latest snapshot) " ..
+        "at the right of the mini view header, with a breakdown on hover. Nothing is shown " ..
+        "when Tally is not running.",
+        "miniShowNetWorth")
+    settingsWidgets.miniShowNetWorth:SetScript("OnClick", function(self)
+        if ns.db then
+            ns.db.settings.miniShowNetWorth = self:GetChecked()
+            UI:RefreshMini()
+        end
+    end)
+    sy = sy - h - ITEM_SPACING
+
     settingsWidgets.showMinimap, h = CreateSettingsCheckbox(sc, sy,
         "Show minimap icon",
         "Show the FlipQueue icon on the minimap border for quick access. Uses LibDBIcon for compatibility with minimap managers.",
