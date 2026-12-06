@@ -1998,6 +1998,31 @@ function UI:RefreshGeneratorPage(pending)
         return r
     end
 
+    -- Inline name prompt for Save as template (FQ-189): reuses the rename
+    -- box on the list's own row, prefilled with the list name; Enter saves.
+    local function PromptTemplateName(row, rightInset, list)
+        gf.renameBox:SetParent(row)
+        gf.renameBox:ClearAllPoints()
+        gf.renameBox:SetPoint("LEFT", row.toggle, "RIGHT", 2, 0)
+        gf.renameBox:SetPoint("RIGHT", row, "RIGHT", rightInset, 0)
+        gf.renameBox:SetText(list.name or "")
+        gf.renameBox:Show()
+        gf.renameBox:SetFocus(true)
+        gf.renameBox:HighlightText()
+        gf.renameBox:SetScript("OnEnterPressed", function(self)
+            local name = self:GetText()
+            local saved = ns.TodoList:SaveTemplate(name, list)
+            self:Hide()
+            if saved then
+                UI._genListCollapsed["templates"] = false
+                ns:Print("Saved template: " .. saved)
+            else
+                ns:Print(ns.COLORS.YELLOW .. "Template not saved: it needs a name and at least one task.|r")
+            end
+            UI:Refresh()
+        end)
+    end
+
     local function TopSmallBtn(parent, label, tooltip, onClick)
         topBtnIdx = topBtnIdx + 1
         local btn = gf.topActionBtns[topBtnIdx]
@@ -2047,7 +2072,7 @@ function UI:RefreshGeneratorPage(pending)
         local hdr = TopRow()
         hdr.bg:SetColorTexture(0.1, 0.14, 0.1, 0.6)
         hdr.toggle:SetText(isCollapsed and "|cffffffff\226\150\182|r" or "|cffffffff\226\150\188|r")
-        hdr.label:SetPoint("RIGHT", hdr, "RIGHT", -72, 0)
+        hdr.label:SetPoint("RIGHT", hdr, "RIGHT", -94, 0)
         local importTypeTag = currentList.importType
             and ("  " .. ns.COLORS.GRAY .. "[" .. currentList.importType .. "]|r") or ""
         hdr.label:SetText(
@@ -2070,7 +2095,7 @@ function UI:RefreshGeneratorPage(pending)
             gf.renameBox:SetParent(hdr)
             gf.renameBox:ClearAllPoints()
             gf.renameBox:SetPoint("LEFT", hdr.toggle, "RIGHT", 2, 0)
-            gf.renameBox:SetPoint("RIGHT", hdr, "RIGHT", -72, 0)
+            gf.renameBox:SetPoint("RIGHT", hdr, "RIGHT", -94, 0)
             gf.renameBox:SetText(currentList.name or "")
             gf.renameBox:Show()
             gf.renameBox:SetFocus(true)
@@ -2089,6 +2114,11 @@ function UI:RefreshGeneratorPage(pending)
             UI:Refresh()
         end)
         dBtn:SetPoint("RIGHT", rBtn, "LEFT", -2, 0)
+
+        local tBtn = TopSmallBtn(hdr, "T", "Save as template (type a name, Enter)", function()
+            PromptTemplateName(hdr, -94, currentList)
+        end)
+        tBtn:SetPoint("RIGHT", dBtn, "LEFT", -2, 0)
 
         hdr:SetScript("OnClick", function()
             UI._genListCollapsed["current"] = not isCollapsed
@@ -2129,7 +2159,7 @@ function UI:RefreshGeneratorPage(pending)
         local hdr = TopRow()
         hdr.bg:SetColorTexture(0.14, 0.12, 0.08, 0.6)
         hdr.toggle:SetText(isCollapsed and "|cffffffff\226\150\182|r" or "|cffffffff\226\150\188|r")
-        hdr.label:SetPoint("RIGHT", hdr, "RIGHT", -108, 0)
+        hdr.label:SetPoint("RIGHT", hdr, "RIGHT", -130, 0)
         local qImportTypeTag = qList.importType
             and ("  " .. ns.COLORS.GRAY .. "[" .. qList.importType .. "]|r") or ""
         hdr.label:SetText(
@@ -2147,7 +2177,7 @@ function UI:RefreshGeneratorPage(pending)
             gf.renameBox:SetParent(hdr)
             gf.renameBox:ClearAllPoints()
             gf.renameBox:SetPoint("LEFT", hdr.toggle, "RIGHT", 2, 0)
-            gf.renameBox:SetPoint("RIGHT", hdr, "RIGHT", -108, 0)
+            gf.renameBox:SetPoint("RIGHT", hdr, "RIGHT", -130, 0)
             gf.renameBox:SetText(qList.name or "")
             gf.renameBox:Show()
             gf.renameBox:SetFocus(true)
@@ -2166,12 +2196,17 @@ function UI:RefreshGeneratorPage(pending)
         end)
         dBtn:SetPoint("RIGHT", rBtn, "LEFT", -2, 0)
 
+        local tBtn = TopSmallBtn(hdr, "T", "Save as template (type a name, Enter)", function()
+            PromptTemplateName(hdr, -130, qList)
+        end)
+        tBtn:SetPoint("RIGHT", dBtn, "LEFT", -2, 0)
+
         if qi < #queued then
             local vBtn = TopSmallBtn(hdr, "v", "Move down", function()
                 ns.TodoList:ReorderQueue(capturedQi, capturedQi + 1)
                 UI:Refresh()
             end)
-            vBtn:SetPoint("RIGHT", dBtn, "LEFT", -4, 0)
+            vBtn:SetPoint("RIGHT", tBtn, "LEFT", -4, 0)
         end
 
         local upBtn = TopSmallBtn(hdr, "^",
@@ -2187,9 +2222,9 @@ function UI:RefreshGeneratorPage(pending)
                 if UI.RefreshMini then UI:RefreshMini() end
             end)
         if qi < #queued then
-            upBtn:SetPoint("RIGHT", dBtn, "LEFT", -22, 0)
+            upBtn:SetPoint("RIGHT", tBtn, "LEFT", -22, 0)
         else
-            upBtn:SetPoint("RIGHT", dBtn, "LEFT", -4, 0)
+            upBtn:SetPoint("RIGHT", tBtn, "LEFT", -4, 0)
         end
 
         hdr:SetScript("OnClick", function()
@@ -2198,6 +2233,128 @@ function UI:RefreshGeneratorPage(pending)
         end)
         hdr:SetScript("OnEnter", function(self) self.bg:SetColorTexture(0.18, 0.15, 0.1, 0.8) end)
         hdr:SetScript("OnLeave", function(self) self.bg:SetColorTexture(0.14, 0.12, 0.08, 0.6) end)
+    end
+
+    -- Templates (FQ-189): saved snapshots the Regenerate track reads.
+    -- Collapsed by default so a long template shelf does not push the
+    -- tracks off screen.
+    local templateNames = ns.TodoList and ns.TodoList.GetTemplateNames
+        and ns.TodoList:GetTemplateNames() or {}
+    if #templateNames > 0 then
+        local isCollapsed = UI._genListCollapsed["templates"] ~= false
+        local hdr = TopRow()
+        hdr.bg:SetColorTexture(0.1, 0.1, 0.16, 0.6)
+        hdr.toggle:SetText(isCollapsed and "|cffffffff\226\150\182|r" or "|cffffffff\226\150\188|r")
+        hdr.label:SetText(ns.COLORS.CYAN .. "Templates|r" .. ns.COLORS.GRAY .. "  (" .. #templateNames .. ")|r")
+        hdr:SetScript("OnClick", function()
+            UI._genListCollapsed["templates"] = not isCollapsed
+            UI:Refresh()
+        end)
+        hdr:SetScript("OnEnter", function(self) self.bg:SetColorTexture(0.14, 0.14, 0.22, 0.8) end)
+        hdr:SetScript("OnLeave", function(self) self.bg:SetColorTexture(0.1, 0.1, 0.16, 0.6) end)
+
+        if not isCollapsed then
+            local templates = ns.TodoList:GetTemplates()
+            for _, tName in ipairs(templateNames) do
+                local t = templates[tName]
+                local capturedName = tName
+                local sub = TopRow()
+                sub.bg:SetColorTexture(0.08, 0.08, 0.12, 0.4)
+                sub.label:SetPoint("RIGHT", sub, "RIGHT", -72, 0)
+                local savedAge = t.savedAt and ns.FormatRelativeTime
+                    and ns:FormatRelativeTime(t.savedAt) or nil
+                sub.label:SetText("      " .. tName ..
+                    ns.COLORS.GRAY .. "  (" .. #(t.tasks or {}) .. " tasks" ..
+                    (savedAge and (", saved " .. savedAge) or "") .. ")|r")
+
+                local xBtn = TopSmallBtn(sub, "x", "Delete template", function()
+                    ns.TodoList:DeleteTemplate(capturedName)
+                    ns:Print("Template deleted: " .. capturedName)
+                    UI:Refresh()
+                end)
+                xBtn:SetPoint("RIGHT", sub, "RIGHT", -4, 0)
+
+                local rBtn = TopSmallBtn(sub, "R", "Rename template", function()
+                    gf.renameBox:SetParent(sub)
+                    gf.renameBox:ClearAllPoints()
+                    gf.renameBox:SetPoint("LEFT", sub.toggle, "RIGHT", 2, 0)
+                    gf.renameBox:SetPoint("RIGHT", sub, "RIGHT", -72, 0)
+                    gf.renameBox:SetText(capturedName)
+                    gf.renameBox:Show()
+                    gf.renameBox:SetFocus(true)
+                    gf.renameBox:SetScript("OnEnterPressed", function(self)
+                        local name = self:GetText():match("^%s*(.-)%s*$")
+                        if name ~= "" and name ~= capturedName then
+                            if not ns.TodoList:RenameTemplate(capturedName, name) then
+                                ns:Print(ns.COLORS.YELLOW .. "A template named '" .. name .. "' already exists.|r")
+                            end
+                        end
+                        self:Hide()
+                        UI:Refresh()
+                    end)
+                end)
+                rBtn:SetPoint("RIGHT", xBtn, "LEFT", -2, 0)
+
+                local qBtn = TopSmallBtn(sub, "Q", "Queue a copy (saved prices). Use the Regenerate track for fresh prices.", function()
+                    if ns.TodoList:QueueTemplate(capturedName) then
+                        ns:Print("Queued from template: " .. capturedName)
+                    end
+                    UI:Refresh()
+                end)
+                qBtn:SetPoint("RIGHT", rBtn, "LEFT", -2, 0)
+            end
+        end
+    end
+
+    -- Archived lists (FQ-157): finished, cleared and discarded lists, newest
+    -- first, capped by TodoList. Restore puts a copy back on the queue; the
+    -- Regenerate track rebuilds one with fresh prices.
+    local archived = ns.TodoList and ns.TodoList.GetArchivedLists
+        and ns.TodoList:GetArchivedLists() or {}
+    if #archived > 0 then
+        local isCollapsed = UI._genListCollapsed["archive"] ~= false
+        local hdr = TopRow()
+        hdr.bg:SetColorTexture(0.12, 0.12, 0.12, 0.6)
+        hdr.toggle:SetText(isCollapsed and "|cffffffff\226\150\182|r" or "|cffffffff\226\150\188|r")
+        hdr.label:SetText(ns.COLORS.GRAY .. "Old lists  (" .. #archived .. ")|r")
+        hdr:SetScript("OnClick", function()
+            UI._genListCollapsed["archive"] = not isCollapsed
+            UI:Refresh()
+        end)
+        hdr:SetScript("OnEnter", function(self) self.bg:SetColorTexture(0.16, 0.16, 0.16, 0.8) end)
+        hdr:SetScript("OnLeave", function(self) self.bg:SetColorTexture(0.12, 0.12, 0.12, 0.6) end)
+
+        if not isCollapsed then
+            local hint = TopRow()
+            hint.label:SetText(ns.COLORS.GRAY ..
+                "      Q puts a copy back on the queue with the old prices. For fresh prices, pick the list in the Regenerate track.|r")
+            for ai, entry in ipairs(archived) do
+                local list = entry.list or {}
+                local capturedAi = ai
+                local sub = TopRow()
+                sub.bg:SetColorTexture(0.09, 0.09, 0.09, 0.4)
+                sub.label:SetPoint("RIGHT", sub, "RIGHT", -50, 0)
+                local age = entry.archivedAt and ns.FormatRelativeTime
+                    and ns:FormatRelativeTime(entry.archivedAt) or nil
+                sub.label:SetText("      " .. (list.name or "Unnamed") ..
+                    ns.COLORS.GRAY .. "  (" .. #(list.tasks or {}) .. " tasks, " ..
+                    (entry.reason or "archived") .. (age and (" " .. age) or "") .. ")|r")
+
+                local xBtn = TopSmallBtn(sub, "x", "Delete permanently", function()
+                    ns.TodoList:DeleteArchivedList(capturedAi)
+                    UI:Refresh()
+                end)
+                xBtn:SetPoint("RIGHT", sub, "RIGHT", -4, 0)
+
+                local qBtn = TopSmallBtn(sub, "Q", "Restore a copy to the queue (saved prices)", function()
+                    if ns.TodoList:RestoreArchivedList(capturedAi) then
+                        ns:Print("Restored to queue: " .. (list.name or "Unnamed"))
+                    end
+                    UI:Refresh()
+                end)
+                qBtn:SetPoint("RIGHT", xBtn, "LEFT", -2, 0)
+            end
+        end
     end
 
     -- No lists hint
