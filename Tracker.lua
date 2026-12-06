@@ -819,13 +819,21 @@ function Tracker:BuildPullOps()
                                     end
                                 end
                                 if matched then
+                                    -- Take only what the task still needs
+                                    -- (FQ-116). A 5-of-20 enchant task used
+                                    -- to drag the whole stack into the bags
+                                    -- and then spawn a deposit to put 15
+                                    -- back; the queue now splits the stack.
+                                    local stack = info.stackCount or 1
+                                    local take = math.min(count, stack)
                                     table.insert(ops, {
                                         op = "pull",
                                         srcBag = bagIndex,
                                         srcSlot = slot,
                                         name = queueItem.name or "?",
                                         icon = info.iconFileID,
-                                        quantity = info.stackCount or 1,
+                                        quantity = take,
+                                        _split = take < stack or nil,
                                         -- Kept for wave ordering and the
                                         -- partial-stack credit below.
                                         _realm = queueItem.targetRealm or "",
@@ -833,7 +841,7 @@ function Tracker:BuildPullOps()
                                         _seq = #ops + 1,
                                         _itemID = tonumber(itemID),
                                     })
-                                    needed[queueItem] = count - (info.stackCount or 1)
+                                    needed[queueItem] = count - take
                                     break
                                 end
                             end
