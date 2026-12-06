@@ -1,0 +1,10 @@
+<Bindings>
+  <!-- Key Bindings > AddOns > FlipQueue. Labels come from the
+       BINDING_HEADER_FLIPQUEUE / BINDING_NAME_* globals in UI/ContextDrawer.lua. -->
+  <Binding name="FLIPQUEUE_POST_NEXT" category="ADDONS" header="FLIPQUEUE">
+    FlipQueue_PostNext()
+  </Binding>
+  <Binding name="FLIPQUEUE_TOGGLE" category="ADDONS">
+    FlipQueue_ToggleWindow()
+  </Binding>
+</Bindings>

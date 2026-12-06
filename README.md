@@ -109,6 +109,13 @@ Designed to work alongside [FlippingPal.com](https://flippingpal.com), [TradeSki
 /fq help         Show all commands
 ```
 
+## Key Bindings
+
+Under **Key Bindings > AddOns > FlipQueue**:
+
+- **Post next ready item**: the same action as the drawer's Post Next button, one item per press, with the Auction House open. Bind it so the button moving up the list as it shrinks cannot send a click to the wrong row.
+- **Toggle FlipQueue window**: same as `/fq`.
+
 ## Mouse Interactions
 
 - **Right-click** items in To-Do to mark as posted (moves to log)

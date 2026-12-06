@@ -102,6 +102,11 @@ local ownedRows       = {}
 local currentScanResults    = {}
 local currentOwnedAuctions  = {}
 
+-- Posts the next ready scan result. Assigned inside the AH-context builder
+-- (it drives the drawer's widgets) and reached from both the Post Next
+-- button and the FLIPQUEUE_POST_NEXT key binding (FQ-295).
+local PostNextReady = nil
+
 --------------------------
 -- Button factory
 --------------------------
@@ -1383,40 +1388,48 @@ local function BuildAHContent(parent)
         end)
     ahScanAll:SetPoint("LEFT", ahScanTodo, "RIGHT", BTN_SPACING, 0)
 
-    -- Post All button (positioned dynamically)
-    ahPostAll = CreateActionButton(ahContentFrame, "Post Next",
-        "Post the next ready item (one per click — AH requires hardware event)", function()
-            local ap = ns.AuctionPost
-            if not ap or not ap.PostNext then return end
-            local didPost = ap:PostNext(currentScanResults, function(success, item)
-                if success then
-                    -- Remove posted item from results
-                    for ri = #currentScanResults, 1, -1 do
-                        if currentScanResults[ri] == item then
-                            table.remove(currentScanResults, ri)
-                            break
-                        end
-                    end
-                    RefreshAHScanRows()
-                    local remaining = ap:CountReady(currentScanResults)
-                    if remaining > 0 then
-                        ahPostAll.label:SetText("Post Next (" .. remaining .. ")")
-                    else
-                        ahPostAll.label:SetText("Post Next")
-                        ahPostAll:Hide()
-                    end
-                    if ahContentFrame._layoutAH then ahContentFrame._layoutAH() end
-                    local ahH = CalculateAHHeight() + THUMB_HEIGHT
-                    currentFullH = ahH
-                    contextContent:SetHeight(ahH)
-                    if contextClip and drawerOpen then
-                        contextClip:SetHeight(ahH)
+    -- Post Next: one item per hardware event. The body lives in
+    -- PostNextReady so the FLIPQUEUE_POST_NEXT key binding runs the exact
+    -- same path as the button (FQ-295).
+    PostNextReady = function()
+        local ap = ns.AuctionPost
+        if not ap or not ap.PostNext then return false end
+        local didPost = ap:PostNext(currentScanResults, function(success, item)
+            if success then
+                -- Remove posted item from results
+                for ri = #currentScanResults, 1, -1 do
+                    if currentScanResults[ri] == item then
+                        table.remove(currentScanResults, ri)
+                        break
                     end
                 end
-            end)
-            if not didPost then
-                ns:Print("Nothing left to post.")
+                RefreshAHScanRows()
+                local remaining = ap:CountReady(currentScanResults)
+                if remaining > 0 then
+                    ahPostAll.label:SetText("Post Next (" .. remaining .. ")")
+                else
+                    ahPostAll.label:SetText("Post Next")
+                    ahPostAll:Hide()
+                end
+                if ahContentFrame._layoutAH then ahContentFrame._layoutAH() end
+                local ahH = CalculateAHHeight() + THUMB_HEIGHT
+                currentFullH = ahH
+                contextContent:SetHeight(ahH)
+                if contextClip and drawerOpen then
+                    contextClip:SetHeight(ahH)
+                end
             end
+        end)
+        if not didPost then
+            ns:Print("Nothing left to post.")
+        end
+        return didPost
+    end
+
+    ahPostAll = CreateActionButton(ahContentFrame, "Post Next",
+        "Post the next ready item (one per click — AH requires hardware event). "
+        .. "Bindable under Key Bindings > AddOns > FlipQueue.", function()
+            PostNextReady()
         end)
     ahPostAll:Hide()
 
@@ -1878,4 +1891,66 @@ if ns.AuctionScanCache and ns.AuctionScanCache.RegisterUpdated then
             if RefreshAHScanRows then RefreshAHScanRows() end
         end
     end)
+end
+
+--------------------------
+-- Key bindings (FQ-295)
+--------------------------
+-- A player bound the Post Next button to a key by editing the addon: the
+-- drawer's list shrinks as items post, so the button and the per-row Post
+-- buttons drift upward and repeated clicks land on the wrong row. A key
+-- press is a hardware event, so posting from it is allowed. The binding
+-- runs the same PostNextReady the button runs; Bindings.xml declares the
+-- two bindings and these globals name them in the Key Bindings panel.
+BINDING_HEADER_FLIPQUEUE = "FlipQueue"
+BINDING_NAME_FLIPQUEUE_POST_NEXT = "Post next ready item"
+BINDING_NAME_FLIPQUEUE_TOGGLE = "Toggle FlipQueue window"
+
+function UI:PostNextFromKeybind()
+    local ap = ns.AuctionPost
+    if not ap or not ap.PostNext then
+        ns:Print(ns.COLORS.RED .. "AuctionPost module not loaded.|r")
+        return false
+    end
+    if not (AuctionHouseFrame and AuctionHouseFrame:IsShown()) then
+        ns:Print("Open the Auction House first.")
+        return false
+    end
+    local ready = ap.CountReady and ap:CountReady(currentScanResults) or 0
+    if ready > 0 and PostNextReady then
+        return PostNextReady()
+    end
+    -- Nothing scanned yet: run the to-do scan the drawer button would, so
+    -- the next press has something to post once live prices land.
+    if #currentScanResults == 0 then
+        if ahScanTodo then
+            ahScanTodo:Click()
+        elseif ap.ScanBags then
+            currentScanResults = ap:ScanBags(true) or {}
+            ns._currentAHScanResults = currentScanResults
+            if ns.AuctionAutoScan and ns.AuctionAutoScan.ScanQueue then
+                ns.AuctionAutoScan:ScanQueue(currentScanResults)
+            end
+        end
+        ns:Print("Scanning to-do items for the Auction House. Press the key again when Post Next shows a count.")
+    else
+        ns:Print("Nothing ready to post yet.")
+    end
+    return false
+end
+
+-- Globals called from Bindings.xml.
+function FlipQueue_PostNext()
+    if ns.UI and ns.UI.PostNextFromKeybind then ns.UI:PostNextFromKeybind() end
+end
+
+function FlipQueue_ToggleWindow()
+    local mf = ns.UI and ns.UI.mainFrame
+    if not mf then return end
+    if mf:IsShown() then
+        mf:Hide()
+    else
+        mf:Show()
+        if ns.UI.Refresh then ns.UI:Refresh() end
+    end
 end
