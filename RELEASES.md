@@ -6,6 +6,22 @@ The engineering-detail companion lives in `CHANGELOG.md` (commit-readerese — f
 
 ---
 
+## v0.13.4-alpha5
+
+Two changes: the Deal Finder shows which realm you are on, and the To-Do Generator tells you when it fails instead of freezing.
+
+### Deal Finder
+
+- **Your realm is marked.** In the realm grid, the realm you are logged into (and any realm that shares its Auction House) now has a blue tint and a HERE tag, its tooltip says no travel is needed, and the research table prints its name in blue. Requested by a player who kept losing track of which option was home.
+
+### To-Do Generator
+
+- **No more silent freeze.** If building the list fails, the page now finishes drawing, shows a red line saying the list could not be built, and writes the reason to the `/fq debug` log so you can send it. One player hit this on alpha4 after a large import. The cause is still being tracked down, and this build makes the next report show us what went wrong.
+
+### Game version
+
+- Requires WoW 12.1.7. Support for 12.1.5 is dropped, as announced in alpha4.
+
 ## v0.13.4-alpha4
 
 One fix: Pull Bank works again on patch 12.1.7.

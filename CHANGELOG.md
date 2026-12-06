@@ -1,5 +1,30 @@
 # Changelog
 
+## v0.13.4-alpha5
+
+Two changes: the Deal Finder marks the realm the player is logged into (FQ-107), and the To-Do Generator page can no longer die half drawn when generation raises (FQ-299 hardening; root cause still open). **Schema stays at 14.** Cogworks-1.0 stays at `v0.17.0`. Two new files, `test/currentrealm_spec.lua` and `test/generatorasync_spec.lua` (tests only). `flipqueue.toc` drops `120105` and declares `## Interface: 120107` only, as alpha4 announced (technical-standards section 11: legacy TOC goes one release after patch day). **F8 not run**: the maintainer is handing this build to the alpha channel for the in-game check. Built from PR #298 and PR #300 (both squash-merged); master passes all 29 spec files.
+
+### FQ-107 (#107): Deal Finder marks the realm you are logged into
+
+- **`ns:IsCurrentRealm(realmName)`** (`Core.lua`): `ns:RealmMatches(realmName, GetRealmName())`, so connected realms (same Auction House) and comma-separated cluster strings count as "here". False when there is no realm to compare against (headless, early load).
+- **Realm grid** (`UI/DealFinderDetail.lua`): a `CellColor(isSel, isHere)` helper gives the current realm's cell a blue cast whether selected or not; a leading cyan `HERE` flag; a tooltip line saying no travel is needed; the legend line explains the flag. OnLeave restores through the same helper so hover cannot drop the tint.
+- **Research table**: the current realm's name prints in cyan.
+- `test/currentrealm_spec.lua` (new, 18): no realm, exact, folded case and spacing, connected realm, cluster strings, accents, missing lookup table.
+
+### FQ-299 (#299): generator page finishes drawing when generation fails, and logs why
+
+Reported on alpha4 after a 1,004-deal import: step 3 drew the priority rows and sort buttons and nothing below, the footer still read step 2, and the debug log ended at the import's dedup line. Every symptom is a Lua error escaping the step-3 render with script errors hidden. The player has been asked for the error text; this entry is the hardening so the next report describes itself.
+
+- **`UI/GeneratorPage.lua`**: `AutoGenerate` runs `UI:GenerateTodoListWithLoading` under `pcall`. A raise latches `UI._genAutoFailed`, logs `[Generate] auto-generate raised: ...`, forwards to `geterrorhandler`, and the render continues; the step-3 status line then reads "Could not build the list. Type /fq debug and send the log; click a priority row or filter to retry." instead of going blank. The import hand-off calls the same guarded function.
+- **`UI/Shared.lua`**: `cw:ShowLoading` and `TodoList:GenerateTodoListAsync` are each `pcall`-guarded. A banner failure logs and runs without a banner; a start failure logs, forwards the error, and finishes the run with a nil preview so `_genInFlight` can no longer stay set with nothing in flight.
+- **`TodoGenerator.lua`**: the coroutine pump writes `[Generate] failed: <err>` to the debug log before `geterrorhandler`.
+- **`UI/MainFrame.lua`**: the page render dispatch in `UI:Refresh` runs under `xpcall` with a `debugstack` handler. A failing page logs `[UI] page '<name>' failed to draw: <err + stack>`, the footer says to send the log, and the error still reaches `geterrorhandler` for BugSack users.
+- `test/generatorasync_spec.lua` (new, 15): the pump's error path logs and completes once with nil, the success path logs nothing, a cancelled run stays silent.
+
+### Housekeeping
+
+Tracker pass on 2026-12-06: #153 (bank popup footer, shipped in May), #177 (inflated prices, Auto default since v0.13.2) and #135 (German `2.000g` parse) closed with Player summaries; #119 and #234 closed as duplicates of #256, which is now the single multi-account sync ticket; #116 retitled to its content (stackable over-pull). #107 closed by PR #298. #299 stays open pending the player's error text. `README.md` and `CLAUDE.md` interface lines follow the TOC.
+
 ## v0.13.4-alpha4
 
 One fix, for the 2026-12-04 reports that patch 12.1.7 broke Pull Bank (#293, #294). **Schema stays at 14.** Cogworks-1.0 stays at `v0.17.0`. One new file, `test/banktabindexes_spec.lua` (test only). `flipqueue.toc` now declares `## Interface: 120105, 120107` (multi-TOC at patch day per technical-standards section 11; 120105 drops in the next release). **F8 not run**: the maintainer is not playing actively and is handing this build to the alpha channel for the in-game check. Built on `fix/FQ-294-bank-tab-bag-indexes` (PR #297, squash-merged); master passes all 27 spec files.
