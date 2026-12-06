@@ -129,9 +129,9 @@
 - [ ] Migrate page-by-page rather than big-bang; start with a low-risk page (Settings? TSM Integration?) to validate the framework fits FQ's needs.
 
 ### Break functionality into sibling cogs
-- [ ] **Tally** (sibling cog) owns the sales ledger. FlipQueue's `ns.db.log` + SalesIndex move to Tally, which exposes a canonical read API for Log page rendering and any future profit/loss analytics. Removes ledger concerns from FlipQueue's scope entirely.
+- [x] **Tally** (sibling cog) is a projection layer, not a ledger owner (tally#77, #203). FlipQueue's `ns.db.log` + SalesIndex stay here permanently; Tally reads them through a read-only source adapter and computes its unified ledger in memory. Only FlipQueue's item-research **UI** is still slated to move to Tally; the data does not.
 - [ ] **Tempo** (sibling cog) owns the to-do list structure. FlipQueue's TodoList module becomes a consumer of Tempo's task engine rather than the source of truth. Lets Tempo power similar task flows for other cogs.
-- [ ] FlipQueue's remaining scope: AH posting engine, reconciliation (mail scan + TSM cross-check), character routing, import pipeline. Becomes the workflow orchestrator on top of Tally (ledger) + Tempo (tasks).
+- [ ] FlipQueue's remaining scope: AH posting engine, reconciliation (mail scan + TSM cross-check), character routing, import pipeline, and the sales log it records. Becomes the workflow orchestrator on top of Tally (projections and analytics) + Tempo (tasks).
 
 ### TSM API requests
 - [x] Drafted: `docs/tsm-api-request.md` — `TSM_API.GetAuctioningPostDecision` + `GetAuctioningCancelDecision`. Would collapse ~200 lines of `ResolvePostPrice` and the audit-drift scaffolding.
@@ -154,5 +154,5 @@
 
 ## Removed from scope
 
-- Profit calculation (#22) — not pursuing as a FlipQueue feature. Any profit analytics would live in Tally once the ledger moves there.
-- Log export for spreadsheet analysis — candidate for Tally once the ledger split lands
+- Profit calculation (#22) — not pursuing as a FlipQueue feature. Profit analytics live in Tally, which reads FlipQueue's log in place (#203).
+- Log export for spreadsheet analysis — candidate for Tally, which already reads the log (#203)
