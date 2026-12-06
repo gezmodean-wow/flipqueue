@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.13.4-alpha4
+
+One fix, for the 2026-12-04 reports that patch 12.1.7 broke Pull Bank (#293, #294). **Schema stays at 14.** Cogworks-1.0 stays at `v0.17.0`. One new file, `test/banktabindexes_spec.lua` (test only). `flipqueue.toc` now declares `## Interface: 120105, 120107` (multi-TOC at patch day per technical-standards section 11; 120105 drops in the next release). **F8 not run**: the maintainer is not playing actively and is handing this build to the alpha channel for the in-game check. Built on `fix/FQ-294-bank-tab-bag-indexes` (PR #297, squash-merged); master passes all 27 spec files.
+
+### FQ-294 (#294, #293): bank and warbank tab bag indexes follow Enum.BagIndex
+
+Allesklar reported that since 12.1.7 (and Syndicator 294) Pull Bank printed "Nothing to pull" while the generator and Task Debug showed every warbank item as Sell / Retrieve / Ready / warbank. Syndicator was a red herring: 294 only bumps its toc, and its warband cache and API are byte-identical to 287. The patch renumbered `Enum.BagIndex`: `CharacterBankTab_1..9` are now bag IDs 6-14 (up from six tabs at 6-11) and `AccountBankTab_1..9` are 15-23 (previously five tabs at 12-16). `Core.lua` carried literal `{6..11}` / `{12..16}` tables, so `Tracker:BuildPullOps` walked character-bank tabs 7-9 plus the first two warbank tabs via `C_Container` and matched nothing. Syndicator resolves the same enum names, which is why the generator still saw the items.
+
+- **`ns.ResolveBankTabIndexes(bagIndexEnum)`** (`Core.lua`) collects consecutive `CharacterBankTab_N` / `AccountBankTab_N` values (stopping at the first missing or non-numeric one, capped at 20) and falls back to the pre-12.1.7 literals when neither name exists. `ns.BANK_TABS` / `ns.WARBANK_TABS` are built from it at load, so `GetEnabledBankTabs`, `GetEnabledWarbankTabs`, `Export`, `TrackerBank`, `AuctionPost:ScanBankForSaleable` and `ContextDrawer` all follow without changes. The 1-based toggle index in `pullTabs` is unchanged and still lines up with Syndicator's `warband.bank` tab index.
+- **`ns:BankKindForBag(bagID)`** (`Core.lua`): set lookup over the resolved tables returning `"bank"`, `"warbank"` or nil; -1 counts as bank. `BankQueue.GetBankTypeForBag` maps it onto `Enum.BankType` instead of `bagID >= 12 and bagID <= 16`, which on 12.1.7 was sending pulls from character-bank tabs 7-9 to the warbank panel.
+- **Characters page** (`UI/CharactersPage.lua`): one tab button per resolved index, wrapping after six (`TABS_PER_ROW`) so nine fit the 210px config panel; `ShowConfigPanel` hides tabs that `C_Bank.FetchPurchasedBankTabData` does not list (only when the API returns a non-empty list, so a missing API keeps every button visible) and re-anchors the two dividers under the rows actually shown.
+- `test/banktabindexes_spec.lua` (new, 36): the resolver against 12.1.7, 12.1.5, nil, empty, `BankBag_N`-only and gappy/non-numeric enums; load-time tables and `BankKindForBag` under each shape; `DB.lua`'s enabled-tab helpers consuming the resolved tables with a toggle off.
+
+### Housekeeping
+
+#294 carries the Player summary and closed by the merge; #293 (same report filed directly on GitHub, in German) closed as its duplicate. The local dev install moved to 12.1.7 / Syndicator 294 this session via CurseForge. CLAUDE.md and README interface lines updated to 120107.
+
 ## v0.13.4-alpha3
 
 Two fixes from the 2026-11-06 to 2026-11-09 reports plus the Cogworks re-pin. Embedded Cogworks-1.0 moves to **`v0.17.0`** (tagged 2026-11-11 on cogworks main @ 9559cc3 after cogworks#86); the `Core.lua` `ItemKeyToItemString` override for cogworks#83 (COG-83) is gone (PR #288, FQ-249). **Schema stays at 14.** One new file, `test/warbanktabs_spec.lua` (test only; no toc change). **F8 not yet run**; the maintainer is handing this build to players for the in-game check. Each fix was built on its own branch (PRs #291, #292, squash-merged); master passes all 26 spec files.

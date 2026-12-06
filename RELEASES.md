@@ -6,6 +6,19 @@ The engineering-detail companion lives in `CHANGELOG.md` (commit-readerese — f
 
 ---
 
+## v0.13.4-alpha4
+
+One fix: Pull Bank works again on patch 12.1.7.
+
+### Banking
+
+- **Pull Bank finds your warbank again.** Patch 12.1.7 quietly moved the warbank to different storage slots and made room for up to nine bank tabs and nine warbank tabs. FlipQueue was still looking in the old place, so Pull Bank and Pull Tasks answered "Nothing to pull" even though the to-do list showed the items as ready. FlipQueue now asks the game where the tabs are instead of assuming. Nothing to redo: your to-do list and tab choices carry over.
+- **The Characters page shows every tab you own.** The bank and warbank tab buttons now cover up to nine tabs each, wrapping onto a second row, and tabs you have not bought stay hidden. Your existing tick boxes keep their meaning.
+
+### Game version
+
+- Supports both WoW 12.1.5 and 12.1.7. Support for 12.1.5 drops in the next release.
+
 ## v0.13.4-alpha3
 
 Two fixes from your reports: warbank tab choices are finally respected, and syncing between your own accounts no longer piles up copies of the same warbank.
