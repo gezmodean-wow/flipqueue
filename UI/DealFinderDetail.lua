@@ -335,7 +335,8 @@ function UI:RenderDealFinderRealmTable(parent, group, numCols, onToggle)
     legLbl:SetPoint("LEFT", 4, 0)
     local pctLabel = (group.smartAvgBuy and group.smartAvgBuy > 0) and "Profit" or "vs Market"
     legLbl:SetText("|cff666666Sorted by: " .. (SORT_LABELS[sortKey] or sortKey)
-        .. "    Format: [sel] Realm  ·  Price  ·  " .. pctLabel .. "  ·  Flags|r")
+        .. "    Format: [sel] Realm  ·  Price  ·  " .. pctLabel .. "  ·  Flags"
+        .. "    HERE = the realm you are on|r")
     y = y - HDR_H
 
     -- Realm rows in N-column grid
@@ -346,10 +347,23 @@ function UI:RenderDealFinderRealmTable(parent, group, numCols, onToggle)
     -- Adaptive name truncation based on column width
     local maxNameLen = math.max(8, math.floor(colW / 8) - 16)
 
+    -- Cell background: green when selected, dim when not, with a blue cast
+    -- when the realm is the one the player is logged into (FQ-107) so it can
+    -- be found at a glance among a dozen options.
+    local function CellColor(isSel, isHere)
+        if isHere then
+            if isSel then return 0.08, 0.2, 0.3, 0.65 end
+            return 0.04, 0.09, 0.14, 0.35
+        end
+        if isSel then return 0.1, 0.22, 0.1, 0.6 end
+        return 0.04, 0.04, 0.06, 0.2
+    end
+
     for i, realm in ipairs(group.realms) do
         local col = (i - 1) % numCols
         local row = math.floor((i - 1) / numCols)
         local isSel = (realm._selected ~= false)
+        local isHere = ns.IsCurrentRealm and ns:IsCurrentRealm(realm.realmName) or false
 
         local f = Acquire(parent)
         f:SetHeight(REALM_H)
@@ -358,7 +372,7 @@ function UI:RenderDealFinderRealmTable(parent, group, numCols, onToggle)
         f:EnableMouse(true)
 
         local bg = Bg(f)
-        bg:SetColorTexture(isSel and 0.1 or 0.04, isSel and 0.22 or 0.04, isSel and 0.1 or 0.06, isSel and 0.6 or 0.2)
+        bg:SetColorTexture(CellColor(isSel, isHere))
 
         -- Checkbox
         local chk = Lbl(f, "chk", "GameFontNormal")
@@ -379,6 +393,7 @@ function UI:RenderDealFinderRealmTable(parent, group, numCols, onToggle)
         end
 
         local flags = {}
+        if isHere then table.insert(flags, (C.CYAN or "") .. "HERE|r") end
         if realm.isOutlier then table.insert(flags, (C.RED or "") .. "OL|r") end
         if realm.noCompetition then table.insert(flags, (C.GREEN or "") .. "NC|r") end
         if realm.hasPreviousSales then table.insert(flags, (C.YELLOW or "") .. (realm.personalCount or 0) .. "s|r") end
@@ -432,6 +447,9 @@ function UI:RenderDealFinderRealmTable(parent, group, numCols, onToggle)
             if UI.AddPriceProvenance then
                 UI:AddPriceProvenance(GameTooltip, ref, group)
             end
+            if isHere then
+                GameTooltip:AddLine("HERE - you are on this realm (same Auction House), no travel needed", 0, 0.8, 1)
+            end
             if ref.noCompetition then
                 GameTooltip:AddLine("No competition on AH", 0.3, 1, 0.3)
             end
@@ -442,7 +460,7 @@ function UI:RenderDealFinderRealmTable(parent, group, numCols, onToggle)
             GameTooltip:Show()
         end)
         f:SetScript("OnLeave", function(s)
-            Bg(s):SetColorTexture(isSel and 0.1 or 0.04, isSel and 0.22 or 0.04, isSel and 0.1 or 0.06, isSel and 0.6 or 0.2)
+            Bg(s):SetColorTexture(CellColor(isSel, isHere))
             GameTooltip:Hide()
         end)
 
@@ -608,6 +626,9 @@ function UI:RenderDealFinderResearch(parent, group)
     for ri, realm in ipairs(group.realms) do
         local rn = realm.realmName or "?"
         if #rn > 13 then rn = rn:sub(1, 11) .. ".." end
+        if ns.IsCurrentRealm and ns:IsCurrentRealm(realm.realmName) then
+            rn = (C.CYAN or "") .. rn .. "|r"   -- the realm you are on (FQ-107)
+        end
         local sp = realm.realProfitPct or realm.profitPct
         local spreadStr = ""
         if sp and sp ~= 0 then

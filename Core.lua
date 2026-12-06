@@ -639,6 +639,19 @@ function ns:RealmMatches(targetRealm, realmName)
     return false
 end
 
+-- True when `realmName` is the realm the player is logged into, or shares an
+-- Auction House with it (connected realms, via RealmMatches). The Deal Finder
+-- marks these options so the player can see which realm needs no travel
+-- (FQ-107). `realmName` may be a comma-separated cluster string, like any
+-- RealmMatches target. False when there is no realm to compare against
+-- (headless specs, early load), never an error.
+function ns:IsCurrentRealm(realmName)
+    if not realmName or realmName == "" then return false end
+    local here = GetRealmName and GetRealmName()
+    if not here or here == "" then return false end
+    return ns:RealmMatches(realmName, here)
+end
+
 -- Split a (possibly comma-separated) realm string into its normalized names
 -- and connected-realm group IDs, and remember the result (FQ-242).
 --
